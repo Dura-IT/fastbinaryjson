@@ -70,15 +70,11 @@ namespace FastBinaryJson.UnitTests.Internal
         {
             SafeDictionary<int, int> dictionary = new SafeDictionary<int, int>();
 
-            Parallel.For(
-                0,
-                64,
-                worker =>
-                {
-                    foreach (int key in Enumerable.Range(0, 1000))
-                        dictionary.Add(key, worker);
-                }
-            );
+            Parallel.For(0, 64, worker =>
+            {
+                foreach (int key in Enumerable.Range(0, 1000))
+                    dictionary.Add(key, worker);
+            });
 
             dictionary.Count().Should().Be(1000);
         }

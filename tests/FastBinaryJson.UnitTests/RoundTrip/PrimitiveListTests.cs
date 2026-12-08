@@ -138,9 +138,7 @@ namespace FastBinaryJson.UnitTests.RoundTrip
             long direct = Allocated(decimals, primitive: true);
 
             // A boxed decimal is 32 bytes; anything near half of that saved per element proves the box is gone.
-            (boxing - direct)
-                .Should()
-                .BeGreaterThan(16 * decimals.Count, "the primitive path boxed {0} bytes less than the boxing one", boxing - direct);
+            (boxing - direct).Should().BeGreaterThan(16 * decimals.Count, "the primitive path boxed {0} bytes less than the boxing one", boxing - direct);
         }
 
         [Test]
