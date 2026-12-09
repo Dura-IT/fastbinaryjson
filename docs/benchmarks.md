@@ -22,8 +22,9 @@ writes a Guid as a 36-character string, and reading 1,600 of them took about 233
 Two cells carry wide error margins in this run and are best read as a range: this package's FlatPrimitives
 serialize and upstream's LargeCollection serialize (the error column is about 22% of the mean for both). An earlier
 full run on the same code, taken while other programs were running, was 4% to 21% slower on every arm including the
-unchanged controls, and was discarded for that reason. The benchmark corpus has no `List<primitive>` member, so it
-does not measure the primitive-list reader; allocation is identical to the run before it was added.
+unchanged controls, and was discarded for that reason. This corpus has no `List<primitive>` member, so it does not
+measure the primitive-list reader; allocation is identical to the run before it was added. The separate list
+benchmark below does measure it.
 
 ```
 | Method      | Payload         | Arm            | Mean         | Error         | StdDev        | Gen0     | Gen1     | Gen2     | Allocated |
@@ -77,6 +78,46 @@ does not measure the primitive-list reader; allocation is identical to the run b
 | Serialize   | NestedOrder     | upstream-utf8  |   8,626.7 ns |      96.43 ns |      80.52 ns |   5.4626 |   0.2136 |        - |   45792 B |
 | Deserialize | NestedOrder     | upstream-utf8  |  10,150.8 ns |      97.52 ns |      81.44 ns |   5.0354 |   0.5341 |        - |   42240 B |
 ```
+
+## Lists of primitives
+
+Measured 2026-12-09 with the same job settings on the same machine, .NET 10.0.15, on `master` after 0.4.2
+(`719eee5`), kept awake for the whole run. The payload is **NumericSeries**: one object with a `List<int>`,
+a `List<double>` and a `List<decimal>` of 1000 elements each. All arms use UTF-16 where they have the setting.
+
+Reproduce:
+
+```
+dotnet run -c Release -f net10.0 --project benchmarks/FastBinaryJson.Benchmarks -- bench --filter '*PrimitiveListBenchmarks*'
+```
+
+`fbj-utf16-boxing` is `fbj-utf16` with only the internal direct `List<T>` read switched off, so lists of
+primitives take the boxing path every version before 0.4.2 used. It builds its reader the same way the public
+`Bjson.ToObject` does, and the benchmark's setup fails unless that arm reads 0 lists directly and the normal
+path reads all 3. Its Serialize runs the same code as `fbj-utf16` and is there as a control.
+
+The run was taken A-B-A to time the refactor in #24 (`ReadPrimitiveList` split up for complexity): the tree
+below, then 0.4.2 before the refactor (`7d89465`), then the tree below again. `fbj-utf16` Deserialize was
+13.34, 13.32 and 13.28 us with identical allocation, so the refactor costs nothing measurable. The table is
+the first of the three runs.
+
+```
+| Method      | Arm              | Mean     | Error    | StdDev   | Gen0    | Gen1    | Allocated |
+|------------ |----------------- |---------:|---------:|---------:|--------:|--------:|----------:|
+| Serialize   | fbj-utf16        | 14.15 us | 0.071 us | 0.063 us |  4.1199 |       - |  33.83 KB |
+| Deserialize | fbj-utf16        | 13.34 us | 0.062 us | 0.052 us |  7.0190 |  0.7782 |  57.43 KB |
+| Serialize   | fbj-utf16-boxing | 13.89 us | 0.530 us | 0.442 us |  4.1199 |       - |  33.83 KB |
+| Deserialize | fbj-utf16-boxing | 38.99 us | 1.280 us | 1.135 us | 18.9209 |  3.3569 | 155.08 KB |
+| Serialize   | msgpack          | 20.94 us | 0.163 us | 0.137 us |  2.5635 |       - |  21.13 KB |
+| Deserialize | msgpack          | 28.47 us | 0.729 us | 0.682 us |  3.3569 |  0.2747 |   27.7 KB |
+| Serialize   | stj              | 79.96 us | 1.162 us | 0.970 us |  3.9063 |       - |  32.56 KB |
+| Deserialize | stj              | 92.99 us | 1.817 us | 1.517 us |  6.9580 |  0.6104 |  57.27 KB |
+| Serialize   | upstream-utf16   | 66.79 us | 2.324 us | 2.060 us | 52.3682 | 10.7422 | 428.86 KB |
+| Deserialize | upstream-utf16   | 48.75 us | 2.220 us | 2.076 us | 19.1650 |  5.8594 | 156.92 KB |
+```
+
+Encoded size: this package and upstream 34,416 bytes (UTF-8 34,234), System.Text.Json 33,002, MessagePack 21,602.
+MessagePack is the only arm that allocates less than this package on the read side here.
 
 ## Notes
 
