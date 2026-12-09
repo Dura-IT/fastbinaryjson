@@ -207,9 +207,7 @@ namespace FastBinaryJson.UnitTests.RoundTrip
             long direct = Allocated(bytes, typeof(DecimalHolder), primitive: true);
 
             // A boxed decimal is 32 bytes, and the staging list holds a reference to each besides.
-            (boxing - direct)
-                .Should()
-                .BeGreaterThan(24 * 1000, "the direct path allocated {0} bytes less than the boxing one", boxing - direct);
+            (boxing - direct).Should().BeGreaterThan(24 * 1000, "the direct path allocated {0} bytes less than the boxing one", boxing - direct);
         }
 
         [Test]

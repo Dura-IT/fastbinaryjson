@@ -58,9 +58,7 @@ namespace FastBinaryJson.UnitTests.RoundTrip
             byte[] bytes = Bjson.ToBjson(set);
 
             // UTF-16 names sit at either alignment, so drop the zero bytes and compare the ASCII.
-            new string(bytes.Where(b => b != 0).Select(b => (char)b).ToArray())
-                .Should()
-                .Contain(UpstreamSchemaTypeName);
+            new string(bytes.Where(b => b != 0).Select(b => (char)b).ToArray()).Should().Contain(UpstreamSchemaTypeName);
             Bjson.ToObject<DataSet>(bytes)!.Tables["T"]!.Rows[0]["A"].Should().Be(1);
         }
     }
