@@ -1,4 +1,5 @@
 // ReSharper disable UnusedAutoPropertyAccessor.Global - reflection-only models: the serializer reads and writes these members, nothing calls them
+// ReSharper disable CollectionNeverQueried.Global - same reason: the serializer reads these lists by reflection
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
@@ -122,6 +123,18 @@ namespace FastBinaryJson.Benchmarks.Corpus
         public Guid RequestId { get; set; }
         public Guid CorrelationId { get; set; }
         public int Sequence { get; set; }
+    }
+
+    /// <summary>
+    /// Three long lists of primitives behind one object - the shape where reading each element
+    /// straight into List of T, instead of boxing it first, pays off.
+    /// </summary>
+    public sealed class NumericSeries
+    {
+        public string SensorId { get; set; } = string.Empty;
+        public List<int> Counts { get; set; } = new List<int>();
+        public List<double> Readings { get; set; } = new List<double>();
+        public List<decimal> Amounts { get; set; } = new List<decimal>();
     }
 
     /*

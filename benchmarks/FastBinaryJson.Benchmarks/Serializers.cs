@@ -44,6 +44,48 @@ namespace FastBinaryJson.Benchmarks
     }
 
     /// <summary>
+    /// <see cref="FastBinaryJsonArm"/> at UTF-16 with only the direct List of T read switched off, so
+    /// lists of primitives take the boxing path every version before 0.4.2 used. Writes are identical.
+    /// </summary>
+    /// <remarks>
+    /// Builds the reader the way Bjson.ToObject does (copy, FixValues, new Deserializer), so the two arms
+    /// differ in that one switch. The public method's catch only runs on a failure.
+    /// </remarks>
+    public sealed class FastBinaryJsonBoxingListsArm : ISerializerArm
+    {
+        private readonly global::DuraIT.FastBinaryJson.BjsonParameters _parameters;
+
+        public FastBinaryJsonBoxingListsArm()
+        {
+            _parameters = new global::DuraIT.FastBinaryJson.BjsonParameters { UseUnicodeStrings = true };
+        }
+
+        public string Name => "fastBinaryJSON (UTF-16, boxing list reads)";
+
+        public byte[] Serialize<T>(T value) => global::DuraIT.FastBinaryJson.Bjson.ToBjson(value!, _parameters);
+
+        public T Deserialize<T>(byte[] bytes) => CreateReader(primitiveListReads: false).ToObject<T>(bytes)!;
+
+        /// <summary>
+        /// How many lists one read of <paramref name="bytes"/> takes straight into List of T, with the
+        /// direct read on or off. Lets a benchmark prove its two arms really run different paths.
+        /// </summary>
+        public int CountDirectListReads<T>(byte[] bytes, bool primitiveListReads)
+        {
+            global::DuraIT.FastBinaryJson.Deserializer reader = CreateReader(primitiveListReads);
+            _ = reader.ToObject<T>(bytes);
+            return reader.PrimitiveListsRead;
+        }
+
+        private global::DuraIT.FastBinaryJson.Deserializer CreateReader(bool primitiveListReads)
+        {
+            global::DuraIT.FastBinaryJson.BjsonParameters copy = _parameters.MakeCopy();
+            copy.FixValues();
+            return new global::DuraIT.FastBinaryJson.Deserializer(copy) { PrimitiveListReads = primitiveListReads };
+        }
+    }
+
+    /// <summary>
     /// Upstream fastBinaryJSON 1.6.1 from nuget.org, configured exactly like
     /// <see cref="FastBinaryJsonArm"/> so the two differ only in implementation.
     /// </summary>

@@ -38,6 +38,7 @@ namespace FastBinaryJson.Benchmarks.Corpus
         public const int CorrelationCount = 200;
         public const int ShapeCount = 300;
         public const int OrderLineCount = 25;
+        public const int NumericSeriesCount = 1000;
 
         public static FlatPrimitives CreateFlatPrimitives()
         {
@@ -176,6 +177,24 @@ namespace FastBinaryJson.Benchmarks.Corpus
             }
 
             return records;
+        }
+
+        public static NumericSeries CreateNumericSeries()
+        {
+            Random random = NewRandom();
+            NumericSeries series = new NumericSeries { SensorId = NextSentence(random, 2) };
+            series.Counts.Capacity = NumericSeriesCount;
+            series.Readings.Capacity = NumericSeriesCount;
+            series.Amounts.Capacity = NumericSeriesCount;
+
+            for (int i = 0; i < NumericSeriesCount; i++)
+            {
+                series.Counts.Add(random.Next(0, 100_000));
+                series.Readings.Add(random.NextDouble() * 1e3);
+                series.Amounts.Add(new decimal(random.Next(0, 10_000_000), 0, 0, false, 2));
+            }
+
+            return series;
         }
 
         public static ShapeCatalogue CreateShapeCatalogue()
