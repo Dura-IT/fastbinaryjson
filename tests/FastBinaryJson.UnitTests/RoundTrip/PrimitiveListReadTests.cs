@@ -48,6 +48,14 @@ namespace FastBinaryJson.UnitTests.RoundTrip
                 new DateTime(2026, 10, 12, 9, 30, 0, DateTimeKind.Local),
             };
 
+            yield return new List<DateTimeOffset>
+            {
+                DateTimeOffset.MinValue,
+                DateTimeOffset.MaxValue,
+                new DateTimeOffset(2026, 12, 9, 9, 30, 0, TimeSpan.FromHours(2)),
+                new DateTimeOffset(2026, 12, 9, 9, 30, 0, TimeSpan.FromMinutes(-150)),
+            };
+
             // One element, and none: the list ends on its first or its only token.
             yield return new List<int> { 7 };
             yield return new List<int>();
@@ -88,7 +96,7 @@ namespace FastBinaryJson.UnitTests.RoundTrip
             ListsHolder boxing = (ListsHolder)Read(bytes, typeof(ListsHolder), primitive: false, out _)!;
 
             // Every list in the holder but the one of strings.
-            directLists.Should().Be(16);
+            directLists.Should().Be(17);
             direct.Should().BeEquivalentTo(original, o => o.WithStrictOrdering());
             direct.Should().BeEquivalentTo(boxing, o => o.WithStrictOrdering());
             Bjson.ToBjson(direct).Should().Equal(bytes);
@@ -315,6 +323,8 @@ namespace FastBinaryJson.UnitTests.RoundTrip
 
             public List<DateTime> Times { get; set; } = new List<DateTime>();
 
+            public List<DateTimeOffset> Offsets { get; set; } = new List<DateTimeOffset>();
+
             public List<int> Empty { get; set; } = new List<int>();
 
             public List<string?> Strings { get; set; } = new List<string?>();
@@ -338,6 +348,7 @@ namespace FastBinaryJson.UnitTests.RoundTrip
                     Guids = { Guid.Empty, new Guid("0f8fad5b-d9cb-469f-a165-70867728950e") },
                     Spans = { TimeSpan.Zero, TimeSpan.FromDays(3) },
                     Times = { new DateTime(2026, 10, 12, 9, 30, 0, DateTimeKind.Utc) },
+                    Offsets = { new DateTimeOffset(2026, 12, 9, 9, 30, 0, TimeSpan.FromHours(1)) },
                     Strings = { "a", null, "c" },
                 };
             }
