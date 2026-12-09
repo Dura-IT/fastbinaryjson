@@ -53,7 +53,7 @@ namespace DuraIT.FastBinaryJson.Internal
                 _setter = setter;
             }
 
-            public PrimitiveMemberReader? Visit<T, TParser>()
+            public PrimitiveMemberReader Visit<T, TParser>()
                 where TParser : struct, IPrimitiveParser<T> => new PrimitiveMemberReader<T, TParser>((TypeReflector.TypedSetter<T>)_setter);
 
             public PrimitiveMemberReader? Unsupported(byte typedToken) => null;
