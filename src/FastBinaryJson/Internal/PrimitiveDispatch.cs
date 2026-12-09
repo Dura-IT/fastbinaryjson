@@ -29,6 +29,51 @@ namespace DuraIT.FastBinaryJson.Internal
     }
 
     /// <summary>
+    /// Reads a primitive member's value, whose token was just read, and sets it on the target without boxing it.
+    /// </summary>
+    /// <remarks>
+    /// Chosen once per member, when its metadata is built, so reading a member is one virtual call: no switch on
+    /// the token and no cast of the setter per value.
+    /// </remarks>
+#pragma warning disable S1694 // A virtual call is cheaper than an interface call, and this one runs for every primitive member read.
+    internal abstract class PrimitiveMemberReader
+#pragma warning restore S1694
+    {
+        internal abstract void Read(BjsonParser parser, object target, byte token);
+
+        /// <summary>
+        /// Builds the reader for a member's TypeReflector.TypedSetter, once PrimitiveDispatch has picked its type.
+        /// </summary>
+        internal readonly struct Factory : IPrimitiveVisitor<PrimitiveMemberReader?>
+        {
+            private readonly Delegate _setter;
+
+            public Factory(Delegate setter)
+            {
+                _setter = setter;
+            }
+
+            public PrimitiveMemberReader? Visit<T, TParser>()
+                where TParser : struct, IPrimitiveParser<T> => new PrimitiveMemberReader<T, TParser>((TypeReflector.TypedSetter<T>)_setter);
+
+            public PrimitiveMemberReader? Unsupported(byte typedToken) => null;
+        }
+    }
+
+    internal sealed class PrimitiveMemberReader<T, TParser> : PrimitiveMemberReader
+        where TParser : struct, IPrimitiveParser<T>
+    {
+        private readonly TypeReflector.TypedSetter<T> _setter;
+
+        internal PrimitiveMemberReader(TypeReflector.TypedSetter<T> setter)
+        {
+            _setter = setter;
+        }
+
+        internal override void Read(BjsonParser parser, object target, byte token) => _setter(target, default(TParser).Parse(parser, token));
+    }
+
+    /// <summary>
     /// The one switch from a primitive's token to the code that reads it, shared by every reader that reads
     /// primitives without boxing them.
     /// </summary>

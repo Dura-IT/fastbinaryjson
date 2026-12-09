@@ -340,7 +340,7 @@ namespace DuraIT.FastBinaryJson
                 if (TryReadStructuredMember(o, pi, globaltypes, out object filled))
                     return filled;
 
-                if (pi.TypedSetter != null && TrySetTyped(o, pi))
+                if (pi.PrimitiveReader != null && TrySetTyped(o, pi))
                     return o;
             }
 
@@ -531,7 +531,6 @@ namespace DuraIT.FastBinaryJson
         /// the result is the same by construction. Every other token (null, another width, a value
         /// from an older or different writer) takes the boxing path and converts or throws there.
         /// </remarks>
-        /// <exception cref="InvalidOperationException">If a member carries a token with no reader here.</exception>
         private bool TrySetTyped(object o, PropertyMetadata pi)
         {
             byte next = _parser.PeekToken();
@@ -539,8 +538,7 @@ namespace DuraIT.FastBinaryJson
                 return false;
 
             _parser.ReadToken();
-            TypedSetVisitor visitor = new TypedSetVisitor(_parser, o, pi.TypedSetter!, next);
-            PrimitiveDispatch.Accept<TypedSetVisitor, bool>(pi.TypedToken, ref visitor);
+            pi.PrimitiveReader!.Read(_parser, o, next);
             _deserializer.TypedSets++;
             return true;
         }
@@ -784,38 +782,6 @@ namespace DuraIT.FastBinaryJson
 
             _parser.Index = attempt.Start;
             return false;
-        }
-
-        /// <summary>
-        /// Sets a member to the primitive whose token was just read, through its boxing-free setter.
-        /// </summary>
-        private readonly struct TypedSetVisitor : IPrimitiveVisitor<bool>
-        {
-            private readonly BjsonParser _parser;
-            private readonly object _target;
-            private readonly Delegate _setter;
-            private readonly byte _token;
-
-            public TypedSetVisitor(BjsonParser parser, object target, Delegate setter, byte token)
-            {
-                _parser = parser;
-                _target = target;
-                _setter = setter;
-                _token = token;
-            }
-
-            public bool Visit<T, TParser>()
-                where TParser : struct, IPrimitiveParser<T>
-            {
-                ((TypeReflector.TypedSetter<T>)_setter)(_target, default(TParser).Parse(_parser, _token));
-                return true;
-            }
-
-            /// <summary>
-            /// Never reached for a member that has a typed setter: TypeReflector only builds one for a token Accept knows.
-            /// </summary>
-            /// <exception cref="InvalidOperationException">Always: the member carries a token with no reader here.</exception>
-            public bool Unsupported(byte typedToken) => throw new InvalidOperationException("No typed reader for token " + typedToken + ".");
         }
 
         /// <summary>
