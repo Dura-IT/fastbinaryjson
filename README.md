@@ -110,6 +110,26 @@ timing and allocation benchmark yourself with
 and print the size tables with
 `dotnet run -c Release -f net10.0 --project benchmarks/FastBinaryJson.Benchmarks -- sizes`.
 
+### Lists of primitives
+
+Since 0.4.2 a `List<T>` of a primitive is read straight into the list instead of boxing every element
+first. **NumericSeries** measures that: one object holding a `List<int>`, a `List<double>` and a
+`List<decimal>` of 1000 elements each. The second column is this package with only that direct read
+switched off, which is how lists were read before 0.4.2. Same settings as above (UTF-16), measured on
+2026-12-09; every cell has an error margin under 5% of the mean.
+
+| NumericSeries | This package | Before 0.4.2 | upstream | STJ |
+|---|---:|---:|---:|---:|
+| Deserialize, microseconds | 13.3 | 39.0 | 48.8 | 93.0 |
+| Deserialize, allocated KB | 57.4 | 155.1 | 156.9 | 57.3 |
+| Serialize, microseconds | 14.2 | 13.9 | 66.8 | 80.0 |
+| Serialize, allocated KB | 33.8 | 33.8 | 428.9 | 32.6 |
+
+Reading lists of primitives is about 2.9 times faster than before and allocates 2.7 times less, which
+brings allocation level with System.Text.Json. The output is the same bytes as upstream, 34,416 bytes
+(34,234 with UTF-8) against 33,002 for System.Text.Json. Run it with
+`dotnet run -c Release -f net10.0 --project benchmarks/FastBinaryJson.Benchmarks -- bench --filter '*PrimitiveListBenchmarks*'`.
+
 ## Compatibility with fastBinaryJSON
 
 Bytes written by the original read back through this package, including DataSet and DataTable

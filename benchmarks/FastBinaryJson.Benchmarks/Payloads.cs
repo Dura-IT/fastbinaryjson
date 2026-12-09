@@ -110,6 +110,11 @@ namespace FastBinaryJson.Benchmarks
                     PayloadFactory.CorrelationCount + " records, 8 GUIDs each",
                     PayloadFactory.CreateCorrelationRecords()
                 ),
+                new PayloadCase<NumericSeries>(
+                    "NumericSeries",
+                    "3 lists of " + PayloadFactory.NumericSeriesCount + " (int, double, decimal)",
+                    PayloadFactory.CreateNumericSeries()
+                ),
                 new PayloadCase<ShapeCatalogue>("Polymorphic", PayloadFactory.ShapeCount + " shapes, 3 derived types", PayloadFactory.CreateShapeCatalogue()),
                 new PayloadCase<CharHolder>("CharHolder", "known defect probe, not a shape", PayloadFactory.CreateCharHolder()),
                 new PayloadCase<Dictionary<string, string>>(
@@ -131,6 +136,8 @@ namespace FastBinaryJson.Benchmarks
                     return new FastBinaryJsonArm(useUnicodeStrings: true);
                 case "fbj-utf8":
                     return new FastBinaryJsonArm(useUnicodeStrings: false);
+                case "fbj-utf16-boxing":
+                    return new FastBinaryJsonBoxingListsArm();
                 case "upstream-utf16":
                     return new UpstreamFastBinaryJsonArm(useUnicodeStrings: true);
                 case "upstream-utf8":
