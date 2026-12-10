@@ -68,6 +68,24 @@ namespace DuraIT.FastBinaryJson
                 return true;
             }
 
+            // A root typed array of a primitive, which the long way reads with ParseTypedArray as a member's.
+            if (json[0] == Tokens.TypedArray && type.IsArray && reader.TryReadPrimitiveArray(type, type.GetElementType(), out Array? array))
+            {
+                result = array;
+                return true;
+            }
+
+            // A root Dictionary<string, T> of a primitive, which the long way reads with RootDictionary.
+            if (
+                json[0] == Tokens.DocStart
+                && genericDefinition == typeof(Dictionary<,>)
+                && reader.TryReadPrimitiveDictionary(type, TypeReflector.Instance.GetGenericArguments(type), out object? dictionary)
+            )
+            {
+                result = dictionary;
+                return true;
+            }
+
             return false;
         }
 
@@ -393,6 +411,16 @@ namespace DuraIT.FastBinaryJson
                 return true;
             }
 
+            if (
+                next == Tokens.DocStart
+                && pi.Type == PropertyKind.StringKeyDictionary
+                && TryReadPrimitiveDictionary(pi.Pt, pi.GenericTypes, out object? dictionary)
+            )
+            {
+                filled = pi.Setter!(o, dictionary!);
+                return true;
+            }
+
             return false;
         }
 
@@ -606,7 +634,7 @@ namespace DuraIT.FastBinaryJson
         {
             staged = null;
             // A reference type is never a primitive element, and this runs for every List<T> member read.
-            if (!_deserializer.PrimitiveListReads || bt?.IsValueType != true)
+            if (!_deserializer.DirectPrimitiveReads || bt?.IsValueType != true)
                 return null;
 
             // sbyte and enums have no token here: they are converted, so they stay boxed.
@@ -650,7 +678,7 @@ namespace DuraIT.FastBinaryJson
         private bool TryReadPrimitiveArray(Type pt, Type? bt, out Array? array)
         {
             array = null;
-            if (!_deserializer.PrimitiveListReads || bt?.IsValueType != true)
+            if (!_deserializer.DirectPrimitiveReads || bt?.IsValueType != true)
                 return false;
 
             // The token comes from the element type itself, so the visitor's T is exactly bt.
@@ -736,6 +764,92 @@ namespace DuraIT.FastBinaryJson
                     return false;
             }
         }
+
+        /*
+         * A Dictionary<string, T> of a primitive T, member or root, read straight into one when every value carries
+         * T's own token.
+         *
+         * The writer writes it as an object: DOC_START, then name, colon and value for each entry, separated by commas,
+         * and DOC_END. The long way parses that into a Dictionary<string, object> of boxes and adds each box to a new
+         * Dictionary<string, T> unconverted (CreateStringKeyDictionary for a member, RootDictionary for a root), so a
+         * value of any other type fails there. Here the values go straight into the Dictionary<string, T>.
+         *
+         * Only that exact shape is read this way. Anything else (a value with another token, a null, a key written
+         * twice, which the parser rejects, a doubled comma, a types pointer, damaged bytes) rewinds to the DOC_START and
+         * the long way reads all of it, with its own result or exception.
+         */
+        private bool TryReadPrimitiveDictionary(Type pt, Type[]? genericTypes, out object? dictionary)
+        {
+            dictionary = null;
+            if (!_deserializer.DirectPrimitiveReads || genericTypes is not { Length: 2 } || genericTypes[0] != typeof(string))
+                return false;
+
+            Type valueType = genericTypes[1];
+            byte token = valueType.IsValueType ? TypeReflector.TypedToken(valueType) : (byte)0;
+            if (token == 0)
+                return false;
+
+            int start = _parser.Index;
+            _parser.ReadToken(); // DOC_START
+            PrimitiveDictionaryVisitor visitor = new PrimitiveDictionaryVisitor(this, pt, token);
+            dictionary = PrimitiveDispatch.Accept<PrimitiveDictionaryVisitor, object?>(token, ref visitor);
+            if (dictionary == null)
+            {
+                _parser.Index = start;
+                return false;
+            }
+
+            _deserializer.PrimitiveDictionariesRead++;
+            return true;
+        }
+
+        /// <summary>
+        /// Reads the entries of an object whose DOC_START was just read into a Dictionary of string and T; null when the
+        /// long way has to read it.
+        /// </summary>
+        private Dictionary<string, T>? ReadPrimitiveDictionary<T, TParser>(Type pt, byte token)
+            where TParser : struct, IPrimitiveParser<T>
+        {
+            // A type derived from Dictionary<string, T>, or an interface, is left to the long way.
+            if (pt != typeof(Dictionary<string, T>))
+                return null;
+
+            Dictionary<string, T> dictionary = new Dictionary<string, T>();
+            byte t = _parser.ReadToken();
+            if (t == Tokens.DocEnd)
+                return dictionary;
+
+            while (true)
+            {
+                if (!IsNameToken(t))
+                    return null;
+
+                string key = _parser.ReadName(t);
+                if (_parser.ReadToken() != Tokens.Colon)
+                    return null;
+
+                byte next = _parser.ReadToken();
+                if (!PrimitiveDispatch.IsValueToken(next, token))
+                    return null;
+
+                // One lookup for both the add and the duplicate check: a key written twice leaves the count unchanged.
+                int count = dictionary.Count;
+                dictionary[key] = default(TParser).Parse(_parser, next);
+                if (dictionary.Count == count)
+                    return null;
+
+                t = _parser.ReadToken();
+                if (t == Tokens.DocEnd)
+                    return dictionary;
+                if (t != Tokens.Comma)
+                    return null;
+
+                t = _parser.ReadToken();
+            }
+        }
+
+        private static bool IsNameToken(byte token) =>
+            token == Tokens.Name || token == Tokens.NameUtf16 || token == Tokens.NameLong || token == Tokens.NameUtf16Long;
 
         private List<T> FinishPrimitiveList<T>(List<T> list)
         {
@@ -942,6 +1056,28 @@ namespace DuraIT.FastBinaryJson
                 where TParser : struct, IPrimitiveParser<T> => _reader.ReadPrimitiveArray<T, TParser>(_pt, _token, _count);
 
             public Array? Unsupported(byte typedToken) => null;
+        }
+
+        /// <summary>
+        /// Reads a Dictionary of string and the primitive, or returns null at the first entry that does not fit.
+        /// </summary>
+        private readonly struct PrimitiveDictionaryVisitor : IPrimitiveVisitor<object?>
+        {
+            private readonly TypedReader _reader;
+            private readonly Type _pt;
+            private readonly byte _token;
+
+            public PrimitiveDictionaryVisitor(TypedReader reader, Type pt, byte token)
+            {
+                _reader = reader;
+                _pt = pt;
+                _token = token;
+            }
+
+            public object? Visit<T, TParser>()
+                where TParser : struct, IPrimitiveParser<T> => _reader.ReadPrimitiveDictionary<T, TParser>(_pt, _token);
+
+            public object? Unsupported(byte typedToken) => null;
         }
 
         /// <summary>

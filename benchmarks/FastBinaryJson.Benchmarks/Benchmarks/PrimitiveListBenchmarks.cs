@@ -66,7 +66,7 @@ namespace FastBinaryJson.Benchmarks.Benchmarks
             {
                 throw new InvalidOperationException(
                     string.Concat(
-                        "PrimitiveListReads=",
+                        "DirectPrimitiveReads=",
                         primitiveListReads.ToString(CultureInfo.InvariantCulture),
                         " read ",
                         actual.ToString(CultureInfo.InvariantCulture),

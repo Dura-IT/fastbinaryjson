@@ -75,7 +75,7 @@
   <!-- Left out of a signed build: a signed assembly may only name a signed friend with its public key. -->
   <ItemGroup Condition="'$(StrongNameKeyFile)' == ''">
     <InternalsVisibleTo Include="$(MSBuildProjectName).UnitTests" />
-    <!-- The benchmark A/B arm turns PrimitiveListReads off to time the boxing read path beside the direct one. -->
+    <!-- The benchmark A/B arm turns DirectPrimitiveReads off to time the boxing read path beside the direct one. -->
     <InternalsVisibleTo Include="FastBinaryJson.Benchmarks" />
   </ItemGroup>
 

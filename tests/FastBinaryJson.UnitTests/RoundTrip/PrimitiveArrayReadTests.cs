@@ -46,6 +46,99 @@ namespace FastBinaryJson.UnitTests.RoundTrip
             Bjson.ToBjson(direct, parameters).Should().Equal(bytes);
         }
 
+        private static IEnumerable<TestCaseData> RootArrays()
+        {
+            ArraysHolder holder = ArraysHolder.Create();
+            foreach (System.Reflection.PropertyInfo property in typeof(ArraysHolder).GetProperties())
+            {
+                // sbyte has no direct reader and string is no primitive: both are read the long way, as members are.
+                if (property.PropertyType == typeof(sbyte[]) || property.PropertyType == typeof(string[]))
+                    continue;
+
+                Array array = (Array)property.GetValue(holder)!;
+                yield return new TestCaseData(array, new BjsonParameters()).SetArgDisplayNames(property.Name, "typed arrays");
+                yield return new TestCaseData(array, new BjsonParameters { UseV14TypedArray = true }).SetArgDisplayNames(property.Name, "1.4 names");
+            }
+        }
+
+        [TestCaseSource(nameof(RootArrays))]
+        public void ToObject_RootTypedArray_ReadsTheSameAsTheBoxingPath(Array original, BjsonParameters parameters)
+        {
+            Type type = original?.GetType() ?? throw new ArgumentNullException(nameof(original));
+            byte[] bytes = Bjson.ToBjson(original, parameters);
+
+            object direct = Read(bytes, type, parameters, primitive: true, out int directArrays)!;
+            object boxing = Read(bytes, type, parameters, primitive: false, out int boxingArrays)!;
+
+            directArrays.Should().Be(1);
+            boxingArrays.Should().Be(0);
+            direct.Should().BeOfType(type);
+            direct.Should().BeEquivalentTo(boxing, o => o.WithStrictOrdering());
+            Bjson.ToBjson(direct, parameters).Should().Equal(bytes);
+        }
+
+        [Test]
+        public void ToObject_RootPlainArray_IsLeftToTheBoxingPath()
+        {
+            // Without typed arrays the long way hands back the parsed List<object> for a root, which ToObject<int[]> fails to cast.
+            byte[] bytes = Bjson.ToBjson(Enumerable.Range(1, 3).ToArray(), new BjsonParameters { UseTypedArrays = false });
+
+            object direct = Read(bytes, typeof(int[]), new BjsonParameters(), primitive: true, out int directArrays)!;
+
+            directArrays.Should().Be(0);
+            direct.Should().BeOfType<List<object>>();
+            AssertSameOutcome(bytes, typeof(int[]));
+        }
+
+        [Test]
+        public void ToObject_RootTypedArrayNamingAnotherType_GivesTheBoxingPathsOutcome()
+        {
+            byte[] bytes = WithElementTypeName(Bjson.ToBjson(Enumerable.Range(1, 3).ToArray()), typeof(long).AssemblyQualifiedName!);
+
+            // The long way builds what the name says, a long[], which ToObject<int[]> then fails to cast.
+            object direct = Read(bytes, typeof(int[]), new BjsonParameters(), primitive: true, out int directArrays)!;
+
+            directArrays.Should().Be(0);
+            direct.Should().BeOfType<long[]>();
+            AssertSameOutcome(bytes, typeof(int[]));
+        }
+
+        [Test]
+        public void ToObject_RootTypedArrayWithAnotherSpellingOfTheName_IsReadTheLongWay()
+        {
+            byte[] bytes = WithElementTypeName(Bjson.ToBjson(Enumerable.Range(1, 3).ToArray()), "System.Int32");
+
+            int[] direct = (int[])Read(bytes, typeof(int[]), new BjsonParameters(), primitive: true, out int directArrays)!;
+
+            directArrays.Should().Be(0);
+            direct.Should().Equal(1, 2, 3);
+            AssertSameOutcome(bytes, typeof(int[]));
+        }
+
+        [Test]
+        public void ToObject_RootSeededDamagedBytes_BothPathsThrowOrAgree()
+        {
+            byte[] bytes = Bjson.ToBjson(Enumerable.Range(-20, 50).ToArray());
+            Random random = new Random(20261210);
+
+            for (int round = 0; round < 300; round++)
+            {
+                byte[] damaged = (byte[])bytes.Clone();
+                if (round % 3 == 0)
+                    damaged = damaged.AsSpan(0, random.Next(1, damaged.Length)).ToArray();
+                else
+                    damaged[random.Next(damaged.Length)] = (byte)random.Next(256);
+
+                Outcome direct = Try(damaged, typeof(int[]), primitive: true);
+                Outcome boxing = Try(damaged, typeof(int[]), primitive: false);
+
+                (direct.Error is null).Should().Be(boxing.Error is null, "round {0}: one path read what the other rejected", round);
+                direct.Error?.GetType().Should().Be(boxing.Error?.GetType(), "round {0}: the paths failed differently", round);
+                if (direct.Error is null)
+                    direct.Value.Should().BeEquivalentTo(boxing.Value, o => o.WithStrictOrdering(), "round {0}", round);
+            }
+        }
+
         [Test]
         public void ToObject_TypedArrayNamingAnotherType_GivesTheBoxingPathsOutcome()
         {
@@ -212,10 +305,12 @@ namespace FastBinaryJson.UnitTests.RoundTrip
             (boxing - direct).Should().BeGreaterThan(24 * 1000, "the direct path allocated {0} bytes less than the boxing one", boxing - direct);
         }
 
-        private static void AssertSameOutcome(byte[] bytes)
+        private static void AssertSameOutcome(byte[] bytes) => AssertSameOutcome(bytes, typeof(IntArrayHolder));
+
+        private static void AssertSameOutcome(byte[] bytes, Type type)
         {
-            Outcome direct = Try(bytes, typeof(IntArrayHolder), primitive: true);
-            Outcome boxing = Try(bytes, typeof(IntArrayHolder), primitive: false);
+            Outcome direct = Try(bytes, type, primitive: true);
+            Outcome boxing = Try(bytes, type, primitive: false);
 
             (direct.Error is null).Should().Be(boxing.Error is null, "one path read what the other rejected");
             direct.Error?.GetType().Should().Be(boxing.Error?.GetType());
@@ -230,7 +325,7 @@ namespace FastBinaryJson.UnitTests.RoundTrip
 
         private static object? Read(byte[] bytes, Type type, BjsonParameters parameters, bool primitive, out int primitiveArrays)
         {
-            Deserializer deserializer = new Deserializer(parameters) { PrimitiveListReads = primitive };
+            Deserializer deserializer = new Deserializer(parameters) { DirectPrimitiveReads = primitive };
             object? read = deserializer.ToObject(bytes, type);
             primitiveArrays = deserializer.PrimitiveArraysRead;
             return read;

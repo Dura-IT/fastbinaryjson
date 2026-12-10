@@ -82,7 +82,7 @@ namespace FastBinaryJson.Benchmarks
         {
             global::DuraIT.FastBinaryJson.BjsonParameters copy = _parameters.MakeCopy();
             copy.FixValues();
-            return new global::DuraIT.FastBinaryJson.Deserializer(copy) { PrimitiveListReads = primitiveListReads };
+            return new global::DuraIT.FastBinaryJson.Deserializer(copy) { DirectPrimitiveReads = primitiveListReads };
         }
     }
 
