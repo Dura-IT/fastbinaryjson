@@ -151,6 +151,18 @@ namespace FastBinaryJson.Benchmarks.Corpus
 #pragma warning restore CA1819
     }
 
+    /// <summary>
+    /// The same three series as <see cref="NumericSeries"/>, keyed by a timestamp-like string: the shape where
+    /// reading each value straight into Dictionary of string and T, instead of boxing it first, pays off.
+    /// </summary>
+    public sealed class NumericMaps
+    {
+        public string SensorId { get; set; } = string.Empty;
+        public Dictionary<string, int> Counts { get; set; } = new Dictionary<string, int>();
+        public Dictionary<string, double> Readings { get; set; } = new Dictionary<string, double>();
+        public Dictionary<string, decimal> Amounts { get; set; } = new Dictionary<string, decimal>();
+    }
+
     /*
      * Polymorphic hierarchy. fastBinaryJSON handles this natively by embedding the full
      * AssemblyQualifiedName in a $type field. System.Text.Json needs the derived types

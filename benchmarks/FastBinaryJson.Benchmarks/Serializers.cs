@@ -75,7 +75,7 @@ namespace FastBinaryJson.Benchmarks
         {
             global::DuraIT.FastBinaryJson.Deserializer reader = CreateReader(primitiveListReads);
             _ = reader.ToObject<T>(bytes);
-            return reader.PrimitiveListsRead + reader.PrimitiveArraysRead;
+            return reader.PrimitiveListsRead + reader.PrimitiveArraysRead + reader.PrimitiveDictionariesRead;
         }
 
         private global::DuraIT.FastBinaryJson.Deserializer CreateReader(bool primitiveListReads)

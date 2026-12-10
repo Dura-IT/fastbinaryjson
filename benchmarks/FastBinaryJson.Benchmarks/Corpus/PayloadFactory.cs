@@ -209,6 +209,21 @@ namespace FastBinaryJson.Benchmarks.Corpus
             };
         }
 
+        public static NumericMaps CreateNumericMaps()
+        {
+            NumericSeries series = CreateNumericSeries();
+            NumericMaps maps = new NumericMaps { SensorId = series.SensorId };
+            for (int i = 0; i < NumericSeriesCount; i++)
+            {
+                string key = "t" + i.ToString("D4", CultureInfo.InvariantCulture);
+                maps.Counts.Add(key, series.Counts[i]);
+                maps.Readings.Add(key, series.Readings[i]);
+                maps.Amounts.Add(key, series.Amounts[i]);
+            }
+
+            return maps;
+        }
+
         public static ShapeCatalogue CreateShapeCatalogue()
         {
             Random random = NewRandom();
