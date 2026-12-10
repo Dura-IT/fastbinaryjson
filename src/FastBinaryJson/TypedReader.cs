@@ -340,7 +340,7 @@ namespace DuraIT.FastBinaryJson
                 if (TryReadStructuredMember(o, pi, globaltypes, out object filled))
                     return filled;
 
-                if (pi.TypedSetter != null && TrySetTyped(o, pi))
+                if (pi.PrimitiveReader != null && TrySetTyped(o, pi))
                     return o;
             }
 
@@ -531,72 +531,14 @@ namespace DuraIT.FastBinaryJson
         /// the result is the same by construction. Every other token (null, another width, a value
         /// from an older or different writer) takes the boxing path and converts or throws there.
         /// </remarks>
-        /// <exception cref="InvalidOperationException">If a member carries a token with no reader here.</exception>
         private bool TrySetTyped(object o, PropertyMetadata pi)
         {
             byte next = _parser.PeekToken();
-            if (next != pi.TypedToken && (pi.TypedToken != Tokens.True || next != Tokens.False))
+            if (!PrimitiveDispatch.IsValueToken(next, pi.TypedToken))
                 return false;
 
             _parser.ReadToken();
-            Delegate setter = pi.TypedSetter!;
-            switch (next)
-            {
-                case Tokens.Int32:
-                    ((TypeReflector.TypedSetter<int>)setter)(o, _parser.ParseInt());
-                    break;
-                case Tokens.Int64:
-                    ((TypeReflector.TypedSetter<long>)setter)(o, _parser.ParseLong());
-                    break;
-                case Tokens.True:
-                    ((TypeReflector.TypedSetter<bool>)setter)(o, true);
-                    break;
-                case Tokens.False:
-                    ((TypeReflector.TypedSetter<bool>)setter)(o, false);
-                    break;
-                case Tokens.DateTime:
-                    ((TypeReflector.TypedSetter<DateTime>)setter)(o, _parser.ParseDateTime());
-                    break;
-                case Tokens.Guid:
-                    ((TypeReflector.TypedSetter<Guid>)setter)(o, _parser.ParseGuid());
-                    break;
-                case Tokens.Double:
-                    ((TypeReflector.TypedSetter<double>)setter)(o, _parser.ParseDouble());
-                    break;
-                case Tokens.Single:
-                    ((TypeReflector.TypedSetter<float>)setter)(o, _parser.ParseFloat());
-                    break;
-                case Tokens.Decimal:
-                    ((TypeReflector.TypedSetter<decimal>)setter)(o, _parser.ParseDecimal());
-                    break;
-                case Tokens.Int16:
-                    ((TypeReflector.TypedSetter<short>)setter)(o, _parser.ParseShort());
-                    break;
-                case Tokens.UInt16:
-                    ((TypeReflector.TypedSetter<ushort>)setter)(o, _parser.ParseUShort());
-                    break;
-                case Tokens.UInt32:
-                    ((TypeReflector.TypedSetter<uint>)setter)(o, _parser.ParseUint());
-                    break;
-                case Tokens.UInt64:
-                    ((TypeReflector.TypedSetter<ulong>)setter)(o, _parser.ParseULong());
-                    break;
-                case Tokens.Byte:
-                    ((TypeReflector.TypedSetter<byte>)setter)(o, _parser.ParseByte());
-                    break;
-                case Tokens.Char:
-                    ((TypeReflector.TypedSetter<char>)setter)(o, _parser.ParseChar());
-                    break;
-                case Tokens.TimeSpan:
-                    ((TypeReflector.TypedSetter<TimeSpan>)setter)(o, _parser.ParsTimeSpan());
-                    break;
-                case Tokens.DateTimeOffset:
-                    ((TypeReflector.TypedSetter<DateTimeOffset>)setter)(o, _parser.ParseDateTimeOffset());
-                    break;
-                default:
-                    throw new InvalidOperationException("No typed reader for token " + next + ".");
-            }
-
+            pi.PrimitiveReader!.Read(_parser, o, next);
             _deserializer.TypedSets++;
             return true;
         }
@@ -657,81 +599,61 @@ namespace DuraIT.FastBinaryJson
             if (!_deserializer.PrimitiveListReads || bt?.IsValueType != true)
                 return null;
 
-            switch (TypeReflector.TypedToken(bt))
-            {
-                case Tokens.Int32:
-                    return ReadPrimitiveList(pt, Tokens.Int32, static (r, _) => r._parser.ParseInt(), out staged);
-                case Tokens.Int64:
-                    return ReadPrimitiveList(pt, Tokens.Int64, static (r, _) => r._parser.ParseLong(), out staged);
-                case Tokens.True:
-                    return ReadPrimitiveList(pt, Tokens.True, static (_, token) => token == Tokens.True, out staged);
-                case Tokens.DateTime:
-                    return ReadPrimitiveList(pt, Tokens.DateTime, static (r, _) => r._parser.ParseDateTime(), out staged);
-                case Tokens.Guid:
-                    return ReadPrimitiveList(pt, Tokens.Guid, static (r, _) => r._parser.ParseGuid(), out staged);
-                case Tokens.Double:
-                    return ReadPrimitiveList(pt, Tokens.Double, static (r, _) => r._parser.ParseDouble(), out staged);
-                case Tokens.Single:
-                    return ReadPrimitiveList(pt, Tokens.Single, static (r, _) => r._parser.ParseFloat(), out staged);
-                case Tokens.Decimal:
-                    return ReadPrimitiveList(pt, Tokens.Decimal, static (r, _) => r._parser.ParseDecimal(), out staged);
-                case Tokens.Int16:
-                    return ReadPrimitiveList(pt, Tokens.Int16, static (r, _) => r._parser.ParseShort(), out staged);
-                case Tokens.UInt16:
-                    return ReadPrimitiveList(pt, Tokens.UInt16, static (r, _) => r._parser.ParseUShort(), out staged);
-                case Tokens.UInt32:
-                    return ReadPrimitiveList(pt, Tokens.UInt32, static (r, _) => r._parser.ParseUint(), out staged);
-                case Tokens.UInt64:
-                    return ReadPrimitiveList(pt, Tokens.UInt64, static (r, _) => r._parser.ParseULong(), out staged);
-                case Tokens.Byte:
-                    return ReadPrimitiveList(pt, Tokens.Byte, static (r, _) => r._parser.ParseByte(), out staged);
-                case Tokens.Char:
-                    return ReadPrimitiveList(pt, Tokens.Char, static (r, _) => r._parser.ParseChar(), out staged);
-                case Tokens.TimeSpan:
-                    return ReadPrimitiveList(pt, Tokens.TimeSpan, static (r, _) => r._parser.ParsTimeSpan(), out staged);
-                default:
-                    // sbyte, enums and DateTimeOffset have no reader here: they are converted, so they stay boxed.
-                    return null;
-            }
+            // sbyte and enums have no token here: they are converted, so they stay boxed.
+            byte token = TypeReflector.TypedToken(bt);
+            PrimitiveListVisitor visitor = new PrimitiveListVisitor(this, pt, token);
+            object? list = PrimitiveDispatch.Accept<PrimitiveListVisitor, object?>(token, ref visitor);
+            staged = visitor.Staged;
+            return list;
         }
 
-        private List<T>? ReadPrimitiveList<T>(Type pt, byte token, Func<TypedReader, byte, T> parse, out List<object?>? staged)
+        private List<T>? ReadPrimitiveList<T, TParser>(Type pt, byte token, out List<object?>? staged)
+            where TParser : struct, IPrimitiveParser<T>
         {
             staged = null;
             if (pt != typeof(List<T>))
                 return null;
 
             List<T> list = new List<T>();
+            if (ReadPrimitiveElements<T, TParser>(list, token))
+                return FinishPrimitiveList(list);
+
+            staged = Box(list);
+            return null;
+        }
+
+        /// <summary>
+        /// Reads the elements of an array whose ARRAY_START was just read into <paramref name="list" />, as long as each
+        /// carries <paramref name="token" />. True when the array ended there; false at the first value that does not
+        /// carry it (the index is on that value) or the first token after a value that is not a separator (read).
+        /// </summary>
+        private bool ReadPrimitiveElements<T, TParser>(List<T> list, byte token)
+            where TParser : struct, IPrimitiveParser<T>
+        {
             while (true)
             {
                 byte next = _parser.PeekToken();
                 if (next == Tokens.ArrayEnd && list.Count == 0)
                 {
                     _parser.ReadToken();
-                    return FinishPrimitiveList(list);
+                    return true;
                 }
 
-                if (!IsElementToken(next, token))
-                    break;
+                if (!PrimitiveDispatch.IsValueToken(next, token))
+                    return false;
 
                 _parser.ReadToken();
-                list.Add(parse(this, next));
+                list.Add(default(TParser).Parse(_parser, next));
 
                 byte after = _parser.ReadToken();
                 if (after == Tokens.ArrayEnd)
-                    return FinishPrimitiveList(list);
+                    return true;
 
                 // Not a separator: the long way takes the element read so far as given and reads on from here.
                 if (after != Tokens.Comma)
-                    break;
+                    return false;
             }
-
-            staged = Box(list);
-            return null;
         }
-
-        // bool is keyed on TRUE and stands for FALSE too.
-        private static bool IsElementToken(byte next, byte token) => next == token || (token == Tokens.True && next == Tokens.False);
 
         private List<T> FinishPrimitiveList<T>(List<T> list)
         {
@@ -860,6 +782,36 @@ namespace DuraIT.FastBinaryJson
 
             _parser.Index = attempt.Start;
             return false;
+        }
+
+        /// <summary>
+        /// Reads a List of the primitive, or hands back what it read so far as <see cref="Staged" />.
+        /// </summary>
+        private struct PrimitiveListVisitor : IPrimitiveVisitor<object?>
+        {
+            private readonly TypedReader _reader;
+            private readonly Type _pt;
+            private readonly byte _token;
+
+            public PrimitiveListVisitor(TypedReader reader, Type pt, byte token)
+            {
+                _reader = reader;
+                _pt = pt;
+                _token = token;
+                Staged = null;
+            }
+
+            public List<object?>? Staged { get; private set; }
+
+            public object? Visit<T, TParser>()
+                where TParser : struct, IPrimitiveParser<T>
+            {
+                List<T>? list = _reader.ReadPrimitiveList<T, TParser>(_pt, _token, out List<object?>? staged);
+                Staged = staged;
+                return list;
+            }
+
+            public readonly object? Unsupported(byte typedToken) => null;
         }
 
         private enum HeadOutcome

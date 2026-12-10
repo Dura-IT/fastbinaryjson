@@ -92,12 +92,13 @@ namespace DuraIT.FastBinaryJson.Internal
         public bool IsInterface;
 
         /*
-         * The one-step reader's boxing-free setter: a TypeReflector.TypedSetter<T> for the member's
-         * primitive type T (or T?), and TypedToken, the token T is written with. Null on everything
-         * else - non-primitive members, struct targets, static members - which only ever take the
-         * boxing setter. Internal because this class is public and these are not part of it.
+         * The one-step reader's boxing-free setter: a reader that parses the member's primitive type T
+         * and sets it through a TypeReflector.TypedSetter<T> (for T or T?), and TypedToken, the token T
+         * is written with. Null on everything else - non-primitive members, struct targets, static
+         * members - which only ever take the boxing setter. Internal because this class is public and
+         * these are not part of it.
          */
-        internal Delegate? TypedSetter;
+        internal PrimitiveMemberReader? PrimitiveReader;
         internal byte TypedToken;
     }
 
@@ -864,7 +865,8 @@ namespace DuraIT.FastBinaryJson.Internal
                 il.Emit(OpCodes.Stfld, field!);
             il.Emit(OpCodes.Ret);
 
-            d.TypedSetter = method.CreateDelegate(typeof(TypedSetter<>).MakeGenericType(valueType));
+            PrimitiveMemberReader.Factory factory = new PrimitiveMemberReader.Factory(method.CreateDelegate(typeof(TypedSetter<>).MakeGenericType(valueType)));
+            d.PrimitiveReader = PrimitiveDispatch.Accept<PrimitiveMemberReader.Factory, PrimitiveMemberReader?>(token, ref factory);
             d.TypedToken = token;
         }
 
