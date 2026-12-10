@@ -383,6 +383,16 @@ namespace DuraIT.FastBinaryJson
                 return true;
             }
 
+            if (
+                (next == Tokens.TypedArray || next == Tokens.ArrayStart)
+                && pi.Type == PropertyKind.Array
+                && TryReadPrimitiveArray(pi.Pt, pi.Bt, out Array? array)
+            )
+            {
+                filled = pi.Setter!(o, array!);
+                return true;
+            }
+
             return false;
         }
 
@@ -614,26 +624,97 @@ namespace DuraIT.FastBinaryJson
             if (pt != typeof(List<T>))
                 return null;
 
-            List<T> list = new List<T>();
-            if (ReadPrimitiveElements<T, TParser>(list, token))
-                return FinishPrimitiveList(list);
+            ListSink<T> sink = new ListSink<T>(new List<T>());
+            if (ReadPrimitiveElements<T, TParser, ListSink<T>>(ref sink, token))
+                return FinishPrimitiveList(sink.List);
 
-            staged = Box(list);
+            staged = Box(sink.List);
             return null;
         }
 
+        /*
+         * A T[] member of a primitive T, read straight into a T[] when every element carries T's own token.
+         *
+         * The writer's default is a typed array: TYPED_ARRAY, the element type's name, the count, the elements and
+         * ARRAY_END. The long way parses that into a TypedArray holding a List<object> of boxes, resolves the name and
+         * copies the boxes into the T[] one at a time; with typed arrays off it is a plain ARRAY_START list, boxed the
+         * same way and copied by CreateArray. Here the elements go straight into the T[]: of the declared count for a
+         * typed array, through a List<T> otherwise.
+         *
+         * Only when the result is the same by construction: the name is the one this runtime writes for T (so it
+         * resolves to T), there are no more elements than the count, and every element carries T's token. Anything else (another
+         * runtime's name, another width, a null, which the long way leaves as default(T), damaged bytes) rewinds to the
+         * start of the array and the long way reads all of it. Unlike a list there is no staging list to hand over to,
+         * and a mismatch is rare enough that reading those elements twice costs nothing that matters.
+         */
+        private bool TryReadPrimitiveArray(Type pt, Type? bt, out Array? array)
+        {
+            array = null;
+            if (!_deserializer.PrimitiveListReads || bt?.IsValueType != true)
+                return false;
+
+            // The token comes from the element type itself, so the visitor's T is exactly bt.
+            byte token = TypeReflector.TypedToken(bt);
+            if (token == 0)
+                return false;
+
+            int start = _parser.Index;
+            int count = -1;
+            if (_parser.ReadToken() == Tokens.TypedArray && !_parser.TryReadTypedArrayHead(TypeReflector.Instance.GetTypeAssemblyName(bt), out count))
+            {
+                _parser.Index = start;
+                return false;
+            }
+
+            PrimitiveArrayVisitor visitor = new PrimitiveArrayVisitor(this, pt, token, count);
+            array = PrimitiveDispatch.Accept<PrimitiveArrayVisitor, Array?>(token, ref visitor);
+            if (array == null)
+            {
+                _parser.Index = start;
+                return false;
+            }
+
+            _deserializer.PrimitiveArraysRead++;
+            return true;
+        }
+
         /// <summary>
-        /// Reads the elements of an array whose ARRAY_START was just read into <paramref name="list" />, as long as each
+        /// Reads the elements of the array into a T[]; null when the long way has to read it.
+        /// </summary>
+        /// <param name="pt">The member's array type.</param>
+        /// <param name="token">The token T is written with.</param>
+        /// <param name="count">The declared count of a typed array, or -1 for an ARRAY_START list.</param>
+        private T[]? ReadPrimitiveArray<T, TParser>(Type pt, byte token, int count)
+            where TParser : struct, IPrimitiveParser<T>
+        {
+            // A multi-dimensional array has the same element type and is left to the long way.
+            if (pt != typeof(T[]))
+                return null;
+
+            if (count < 0)
+            {
+                ListSink<T> list = new ListSink<T>(new List<T>());
+                return ReadPrimitiveElements<T, TParser, ListSink<T>>(ref list, token) ? list.List.ToArray() : null;
+            }
+
+            ArraySink<T> array = new ArraySink<T>(count == 0 ? Array.Empty<T>() : new T[count]);
+            // Fewer elements than the count leave the rest default(T), as the long way leaves them.
+            return ReadPrimitiveElements<T, TParser, ArraySink<T>>(ref array, token) ? array.Array : null;
+        }
+
+        /// <summary>
+        /// Reads the elements of an array whose head was just read into <paramref name="sink" />, as long as each
         /// carries <paramref name="token" />. True when the array ended there; false at the first value that does not
         /// carry it (the index is on that value) or the first token after a value that is not a separator (read).
         /// </summary>
-        private bool ReadPrimitiveElements<T, TParser>(List<T> list, byte token)
+        private bool ReadPrimitiveElements<T, TParser, TSink>(ref TSink sink, byte token)
             where TParser : struct, IPrimitiveParser<T>
+            where TSink : struct, IElementSink<T>
         {
             while (true)
             {
                 byte next = _parser.PeekToken();
-                if (next == Tokens.ArrayEnd && list.Count == 0)
+                if (next == Tokens.ArrayEnd && sink.Count == 0)
                 {
                     _parser.ReadToken();
                     return true;
@@ -643,7 +724,8 @@ namespace DuraIT.FastBinaryJson
                     return false;
 
                 _parser.ReadToken();
-                list.Add(default(TParser).Parse(_parser, next));
+                if (!sink.TryAdd(default(TParser).Parse(_parser, next)))
+                    return false;
 
                 byte after = _parser.ReadToken();
                 if (after == Tokens.ArrayEnd)
@@ -782,6 +864,84 @@ namespace DuraIT.FastBinaryJson
 
             _parser.Index = attempt.Start;
             return false;
+        }
+
+        /// <summary>
+        /// Where ReadPrimitiveElements puts each element. A struct, so the loop is compiled per sink with the add inlined.
+        /// </summary>
+        private interface IElementSink<in T>
+        {
+            int Count { get; }
+
+            /// <summary>
+            /// Adds the element; false when there is no room for it.
+            /// </summary>
+            bool TryAdd(T item);
+        }
+
+        private readonly struct ListSink<T> : IElementSink<T>
+        {
+            public ListSink(List<T> list)
+            {
+                List = list;
+            }
+
+            public List<T> List { get; }
+
+            public int Count => List.Count;
+
+            public bool TryAdd(T item)
+            {
+                List.Add(item);
+                return true;
+            }
+        }
+
+        // A typed array's declared count sizes the result up front; an element beyond it means the long way.
+        private struct ArraySink<T> : IElementSink<T>
+        {
+            public ArraySink(T[] array)
+            {
+                Array = array;
+                Count = 0;
+            }
+
+            public T[] Array { get; }
+
+            public int Count { get; private set; }
+
+            public bool TryAdd(T item)
+            {
+                if (Count == Array.Length)
+                    return false;
+
+                Array[Count++] = item;
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Reads a T[] of the primitive, or returns null at the first element that does not carry its token.
+        /// </summary>
+        private readonly struct PrimitiveArrayVisitor : IPrimitiveVisitor<Array?>
+        {
+            private readonly TypedReader _reader;
+            private readonly Type _pt;
+            private readonly byte _token;
+            private readonly int _count;
+
+            public PrimitiveArrayVisitor(TypedReader reader, Type pt, byte token, int count)
+            {
+                _reader = reader;
+                _pt = pt;
+                _token = token;
+                _count = count;
+            }
+
+            public Array? Visit<T, TParser>()
+                where TParser : struct, IPrimitiveParser<T> => _reader.ReadPrimitiveArray<T, TParser>(_pt, _token, _count);
+
+            public Array? Unsupported(byte typedToken) => null;
         }
 
         /// <summary>

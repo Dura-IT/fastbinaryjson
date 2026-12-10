@@ -110,24 +110,34 @@ timing and allocation benchmark yourself with
 and print the size tables with
 `dotnet run -c Release -f net10.0 --project benchmarks/FastBinaryJson.Benchmarks -- sizes`.
 
-### Lists of primitives
+### Lists and arrays of primitives
 
 Since 0.4.2 a `List<T>` of a primitive is read straight into the list instead of boxing every element
-first. **NumericSeries** measures that: one object holding a `List<int>`, a `List<double>` and a
-`List<decimal>` of 1000 elements each. The second column is this package with only that direct read
-switched off, which is how lists were read before 0.4.2. Same settings as above (UTF-16), measured on
-2026-12-09; every cell has an error margin under 5% of the mean.
+first, and since 0.4.3 so is a `T[]` member. **NumericSeries** measures the lists: one object holding a
+`List<int>`, a `List<double>` and a `List<decimal>` of 1000 elements each. **NumericArrays** is the same
+data as `int[]`, `double[]` and `decimal[]`. The "Boxing" column is this package with only the direct read
+switched off, which is how these were read before. Same settings as above (UTF-16), measured on 2026-12-10.
 
-| NumericSeries | This package | Before 0.4.2 | upstream | STJ |
+| NumericSeries | This package | Boxing | upstream | STJ |
 |---|---:|---:|---:|---:|
-| Deserialize, microseconds | 13.3 | 39.0 | 48.8 | 93.0 |
+| Deserialize, microseconds | 13.2 | 37.7 | 46.5 | 87.6 |
 | Deserialize, allocated KB | 57.4 | 155.1 | 156.9 | 57.3 |
-| Serialize, microseconds | 14.2 | 13.9 | 66.8 | 80.0 |
+| Serialize, microseconds | 13.6 | 14.2 | 60.8 | 78.4 |
 | Serialize, allocated KB | 33.8 | 33.8 | 428.9 | 32.6 |
 
-Reading lists of primitives is about 2.9 times faster than before and allocates 2.7 times less, which
-brings allocation level with System.Text.Json. The output is the same bytes as upstream, 34,416 bytes
-(34,234 with UTF-8) against 33,002 for System.Text.Json. Run it with
+| NumericArrays | This package | Boxing | upstream | STJ |
+|---|---:|---:|---:|---:|
+| Deserialize, microseconds | 9.3 | 39.5 | 44.7 | 88.0 |
+| Deserialize, allocated KB | 28.8 | 155.6 | 157.5 | 84.6 |
+| Serialize, microseconds | 15.6 | 14.0 | 54.6 | 77.0 |
+| Serialize, allocated KB | 34.5 | 34.5 | 430.3 | 32.6 |
+
+Reading lists is about 2.9 times faster than boxing and allocates 2.7 times less; reading arrays is about
+4.3 times faster and allocates 5.4 times less, because the element count is in the payload and the array
+is allocated once at its final size. Serialize runs the same code in both columns, so the difference
+there is noise (that cell's error margin is 8% of the mean; upstream's arrays Deserialize 11%; every
+other cell under 7%). The output is the same bytes as upstream: 34,416 bytes for the lists and 35,061
+for the arrays (34,234 and 34,879 with UTF-8), against 33,002 for System.Text.Json. Run it with
 `dotnet run -c Release -f net10.0 --project benchmarks/FastBinaryJson.Benchmarks -- bench --filter '*PrimitiveListBenchmarks*'`.
 
 ## Compatibility with fastBinaryJSON

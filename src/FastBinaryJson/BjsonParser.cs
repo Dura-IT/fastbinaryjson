@@ -439,6 +439,25 @@ namespace DuraIT.FastBinaryJson
             return ar;
         }
 
+        /// <summary>
+        /// Reads the head of a typed array whose TYPED_ARRAY token was just read - its element type name and its
+        /// count - and returns true when the name is <paramref name="expected" /> and the count fits what is left.
+        /// </summary>
+        /// <remarks>
+        /// The name is read as ParseTypedArray reads it, so damaged bytes fail here as they fail there. On false the
+        /// index is somewhere in the head and the caller rewinds.
+        /// </remarks>
+        internal bool TryReadTypedArrayHead(string expected, out int count)
+        {
+            count = 0;
+            string name = _v14Ta ? ParseName() : ParseName2();
+            if (!string.Equals(name, expected, StringComparison.Ordinal))
+                return false;
+
+            count = ParseInt();
+            return count >= 0 && count <= _json.Length - Index;
+        }
+
         private string ParseNameLong() // unicode short len string -> <32k chars
         {
             short c = Helper.ToInt16(_json, Index);

@@ -10,19 +10,23 @@ namespace FastBinaryJson.Benchmarks.Benchmarks
      * class so the published four-payload tables stay comparable with earlier runs.
      */
     /// <summary>
-    /// Lists of primitives as object members: this package with and without the direct List of T read
-    /// (0.4.2), against upstream, System.Text.Json and MessagePack. The boxing arm's Serialize is a
-    /// control - it writes through the same code as fbj-utf16 and should time the same.
+    /// Lists and arrays of primitives as object members: this package with and without the direct
+    /// List of T (0.4.2) and T[] (0.4.3) reads, against upstream, System.Text.Json and MessagePack.
+    /// The boxing arm's Serialize is a control - it writes through the same code as fbj-utf16 and
+    /// should time the same.
     /// </summary>
     [MemoryDiagnoser]
     [SimpleJob(launchCount: 3, warmupCount: 3, iterationCount: 5)]
     public class PrimitiveListBenchmarks
     {
-        private const int ListsInPayload = 3;
+        private const int SeriesInPayload = 3;
 
         private IPayloadCase _payload = null!;
         private ISerializerArm _arm = null!;
         private byte[] _encoded = null!;
+
+        [Params("NumericSeries", "NumericArrays")]
+        public string Payload { get; set; } = string.Empty;
 
         [Params("fbj-utf16", "fbj-utf16-boxing", "upstream-utf16", "stj", "msgpack")]
         public string Arm { get; set; } = string.Empty;
@@ -30,18 +34,18 @@ namespace FastBinaryJson.Benchmarks.Benchmarks
         [GlobalSetup]
         public void Setup()
         {
-            _payload = Payloads.ByName("NumericSeries");
+            _payload = Payloads.ByName(Payload);
             _arm = Payloads.ArmByKey(Arm);
             _encoded = _payload.Serialize(_arm);
 
             if (!_payload.TryRoundTrip(_arm, out string failure))
             {
-                throw new InvalidOperationException(string.Concat(Arm, " does not round-trip NumericSeries: ", failure));
+                throw new InvalidOperationException(string.Concat(Arm, " does not round-trip ", Payload, ": ", failure));
             }
 
             if (_arm is FastBinaryJsonBoxingListsArm boxing)
             {
-                RequireDirectReads(boxing, primitiveListReads: true, ListsInPayload);
+                RequireDirectReads(boxing, primitiveListReads: true, SeriesInPayload);
                 RequireDirectReads(boxing, primitiveListReads: false, 0);
             }
         }
@@ -54,7 +58,10 @@ namespace FastBinaryJson.Benchmarks.Benchmarks
 
         private void RequireDirectReads(FastBinaryJsonBoxingListsArm arm, bool primitiveListReads, int expected)
         {
-            int actual = arm.CountDirectListReads<NumericSeries>(_encoded, primitiveListReads);
+            int actual =
+                Payload == "NumericArrays"
+                    ? arm.CountDirectReads<NumericArrays>(_encoded, primitiveListReads)
+                    : arm.CountDirectReads<NumericSeries>(_encoded, primitiveListReads);
             if (actual != expected)
             {
                 throw new InvalidOperationException(
@@ -63,7 +70,7 @@ namespace FastBinaryJson.Benchmarks.Benchmarks
                         primitiveListReads.ToString(CultureInfo.InvariantCulture),
                         " read ",
                         actual.ToString(CultureInfo.InvariantCulture),
-                        " lists directly, expected ",
+                        " lists and arrays directly, expected ",
                         expected.ToString(CultureInfo.InvariantCulture)
                     )
                 );

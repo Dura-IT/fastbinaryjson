@@ -197,6 +197,18 @@ namespace FastBinaryJson.Benchmarks.Corpus
             return series;
         }
 
+        public static NumericArrays CreateNumericArrays()
+        {
+            NumericSeries series = CreateNumericSeries();
+            return new NumericArrays
+            {
+                SensorId = series.SensorId,
+                Counts = series.Counts.ToArray(),
+                Readings = series.Readings.ToArray(),
+                Amounts = series.Amounts.ToArray(),
+            };
+        }
+
         public static ShapeCatalogue CreateShapeCatalogue()
         {
             Random random = NewRandom();

@@ -742,7 +742,8 @@ namespace DuraIT.FastBinaryJson
         internal bool OneStep { get; set; } = true;
 
         /// <summary>
-        /// Read a List of T for a primitive T straight into a List of T when every element carries T's own token.
+        /// Read a List of T or a T[] member for a primitive T straight into a List of T or a T[] when every element
+        /// carries T's own token.
         /// </summary>
         /// <remarks>
         /// Off only in tests, to read with the boxing path as the reference.
@@ -754,6 +755,11 @@ namespace DuraIT.FastBinaryJson
         /// tests prove the direct path did the work for each element type instead of quietly falling back.
         /// </summary>
         internal int PrimitiveListsRead { get; set; }
+
+        /// <summary>
+        /// How many T[] members TypedReader read straight into a T[]. Diagnostic only, like PrimitiveListsRead.
+        /// </summary>
+        internal int PrimitiveArraysRead { get; set; }
 
         /// <summary>
         /// How many objects TypedReader handed back to the two-step path. Diagnostic only - lets the
