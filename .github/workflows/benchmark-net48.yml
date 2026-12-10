@@ -46,9 +46,12 @@ jobs:
         env:
           BASELINE: ${{ inputs.baseline }}
         run: |
-          git rev-parse --verify "$env:BASELINE^{commit}"
+          # A tag resolves as given; a branch exists in this clone only as origin/<name>.
+          $ref = "$env:BASELINE"
+          git rev-parse --verify --quiet "$ref^{commit}"
+          if ($LASTEXITCODE -ne 0) { $ref = "origin/$env:BASELINE"; git rev-parse --verify --quiet "$ref^{commit}" }
           if ($LASTEXITCODE -ne 0) { throw "Baseline ref not found: $env:BASELINE" }
-          git worktree add --detach ../baseline "$env:BASELINE"
+          git worktree add --detach ../baseline "$ref"
           if ($LASTEXITCODE -ne 0) { throw "Could not check out the baseline" }
           dotnet build ../baseline/benchmarks/FastBinaryJson.Benchmarks/FastBinaryJson.Benchmarks.csproj -c Release -f net48 --nologo
           if ($LASTEXITCODE -ne 0) { throw "Baseline build failed" }
