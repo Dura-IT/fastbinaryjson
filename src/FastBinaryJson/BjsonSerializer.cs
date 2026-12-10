@@ -752,7 +752,8 @@ namespace DuraIT.FastBinaryJson
         internal bool TypedGetters { get; set; } = true;
 
         /// <summary>
-        /// Write the elements of a List of T or an array of T for a primitive T without boxing them.
+        /// Write the elements of a List of T or an array of T, and the values of a Dictionary of string and T, for a
+        /// primitive T without boxing them.
         /// </summary>
         /// <remarks>
         /// Off only in tests, to write with the boxing walk as the reference.
@@ -974,6 +975,12 @@ namespace DuraIT.FastBinaryJson
         {
             _output.WriteByte(Tokens.DocStart);
 
+            if (PrimitiveElements && TryWritePrimitiveEntries(dic))
+            {
+                _output.WriteByte(Tokens.DocEnd);
+                return;
+            }
+
             bool pendingSeparator = false;
 
             foreach (DictionaryEntry entry in dic)
@@ -1004,6 +1011,56 @@ namespace DuraIT.FastBinaryJson
                 pendingSeparator = true;
             }
             _output.WriteByte(Tokens.DocEnd);
+        }
+
+        /*
+         * The entries of a Dictionary<string, T> for a primitive T, written from the typed dictionary so no value is
+         * boxed. The non-generic walk hands out a DictionaryEntry per entry with the value boxed in it, and WritePair
+         * then writes the name, a colon and the value with the writer WriteValue picks for its type; this writes the
+         * same three with that same writer, in the same order (both enumerators walk the same entries). A value of a
+         * primitive T is never null, so WritePair's null check never applies. Exact type only, as for lists: a
+         * subclass may enumerate differently.
+         */
+        private bool TryWritePrimitiveEntries(object dictionary)
+        {
+            return TryWriteEntries<int>(dictionary, static (s, v) => s.WriteInt(v))
+                || TryWriteEntries<long>(dictionary, static (s, v) => s.WriteLong(v))
+                || TryWriteEntries<double>(dictionary, static (s, v) => s.WriteDouble(v))
+                || TryWriteEntries<decimal>(dictionary, static (s, v) => s.WriteDecimal(v))
+                || TryWriteEntries<bool>(dictionary, static (s, v) => s.WriteBool(v))
+                || TryWriteEntries<Guid>(dictionary, static (s, v) => s.WriteGuid(v))
+                || TryWriteEntries<DateTime>(dictionary, static (s, v) => s.WriteDateTime(v))
+                || TryWriteEntries<uint>(dictionary, static (s, v) => s.WriteUInt(v))
+                || TryWriteEntries<ulong>(dictionary, static (s, v) => s.WriteULong(v))
+                || TryWriteEntries<float>(dictionary, static (s, v) => s.WriteFloat(v))
+                || TryWriteEntries<short>(dictionary, static (s, v) => s.WriteShort(v))
+                || TryWriteEntries<ushort>(dictionary, static (s, v) => s.WriteUShort(v))
+                || TryWriteEntries<byte>(dictionary, static (s, v) => s.WriteByte(v))
+                || TryWriteEntries<sbyte>(dictionary, static (s, v) => s.WriteSByte(v))
+                || TryWriteEntries<char>(dictionary, static (s, v) => s.WriteChar(v))
+                || TryWriteEntries<TimeSpan>(dictionary, static (s, v) => s.WriteTimeSpan(v));
+        }
+
+        private bool TryWriteEntries<T>(object dictionary, Action<BjsonSerializer, T> write)
+            where T : struct
+        {
+            if (dictionary.GetType() != typeof(Dictionary<string, T>))
+                return false;
+
+            bool pendingSeparator = false;
+            foreach (KeyValuePair<string, T> entry in (Dictionary<string, T>)dictionary)
+            {
+                if (pendingSeparator)
+                    WriteComma();
+
+                WriteName(entry.Key);
+                WriteColon();
+                write(this, entry.Value);
+
+                pendingSeparator = true;
+            }
+
+            return true;
         }
 
         private void WriteDictionary(IDictionary dic)
