@@ -110,34 +110,50 @@ timing and allocation benchmark yourself with
 and print the size tables with
 `dotnet run -c Release -f net10.0 --project benchmarks/FastBinaryJson.Benchmarks -- sizes`.
 
-### Lists and arrays of primitives
+### Lists, arrays and dictionaries of primitives
 
 Since 0.4.2 a `List<T>` of a primitive is read straight into the list instead of boxing every element
-first, and since 0.4.3 so is a `T[]` member. **NumericSeries** measures the lists: one object holding a
+first, since 0.4.3 so is a `T[]` member, and since 0.4.4 so are a root `T[]` and a `Dictionary<string, T>`,
+which is also written without boxing its values. **NumericSeries** measures the lists: one object holding a
 `List<int>`, a `List<double>` and a `List<decimal>` of 1000 elements each. **NumericArrays** is the same
-data as `int[]`, `double[]` and `decimal[]`. The "Boxing" column is this package with only the direct read
-switched off, which is how these were read before. Same settings as above (UTF-16), measured on 2026-12-10.
+data as `int[]`, `double[]` and `decimal[]`, and **NumericMaps** the same data in three
+`Dictionary<string, T>` keyed by a short string. The "Boxing" column is this package with only the direct
+read switched off, which is how these were read before. Same settings as above (UTF-16), measured on
+2026-12-10.
 
 | NumericSeries | This package | Boxing | upstream | STJ |
 |---|---:|---:|---:|---:|
-| Deserialize, microseconds | 13.2 | 37.7 | 46.5 | 87.6 |
+| Deserialize, microseconds | 14.2 | 38.3 | 47.5 | 90.1 |
 | Deserialize, allocated KB | 57.4 | 155.1 | 156.9 | 57.3 |
-| Serialize, microseconds | 13.6 | 14.2 | 60.8 | 78.4 |
+| Serialize, microseconds | 15.0 | 14.3 | 62.3 | 79.1 |
 | Serialize, allocated KB | 33.8 | 33.8 | 428.9 | 32.6 |
 
 | NumericArrays | This package | Boxing | upstream | STJ |
 |---|---:|---:|---:|---:|
-| Deserialize, microseconds | 9.3 | 39.5 | 44.7 | 88.0 |
+| Deserialize, microseconds | 10.0 | 40.2 | 40.7 | 89.6 |
 | Deserialize, allocated KB | 28.8 | 155.6 | 157.5 | 84.6 |
-| Serialize, microseconds | 15.6 | 14.0 | 54.6 | 77.0 |
+| Serialize, microseconds | 14.8 | 13.6 | 54.7 | 78.1 |
 | Serialize, allocated KB | 34.5 | 34.5 | 430.3 | 32.6 |
 
-Reading lists is about 2.9 times faster than boxing and allocates 2.7 times less; reading arrays is about
-4.3 times faster and allocates 5.4 times less, because the element count is in the payload and the array
-is allocated once at its final size. Serialize runs the same code in both columns, so the difference
-there is noise (that cell's error margin is 8% of the mean; upstream's arrays Deserialize 11%; every
-other cell under 7%). The output is the same bytes as upstream: 34,416 bytes for the lists and 35,061
-for the arrays (34,234 and 34,879 with UTF-8), against 33,002 for System.Text.Json. Run it with
+| NumericMaps | This package | Boxing | upstream | STJ |
+|---|---:|---:|---:|---:|
+| Deserialize, microseconds | 64.2 | 139.1 | 140.8 | 170.1 |
+| Deserialize, allocated KB | 328.7 | 576.4 | 672.1 | 422.4 |
+| Serialize, microseconds | 27.0 | 28.0 | 133.8 | 103.2 |
+| Serialize, allocated KB | 71.9 | 71.9 | 806.1 | 56.0 |
+
+Reading lists is about 2.7 times faster than boxing and allocates 2.7 times less. Reading arrays is about
+4 times faster and allocates 5.4 times less, because the element count is in the payload and the array is
+allocated once at its final size. Reading dictionaries is 2.2 times faster and allocates 1.8 times less;
+what is left is mostly the 3,000 key strings and the dictionaries themselves. The "Boxing" column switches
+off reads only, so its Serialize runs the same code as this package's and the difference there is noise
+(this package's Serialize cells have error margins of 10 to 13% of the mean; every other cell is under 7%).
+Writing the dictionaries took 53.8 microseconds and 244.0 KB before 0.4.4, measured the same day on the
+same machine, so writing them is now 2 times faster and allocates 3.4 times less.
+
+The output is the same bytes as upstream: 34,416 bytes for the lists, 35,061 for the arrays and 73,412
+for the dictionaries (34,234, 34,879 and 58,232 with UTF-8), against 33,002, 33,002 and 57,002 for
+System.Text.Json. Run it with
 `dotnet run -c Release -f net10.0 --project benchmarks/FastBinaryJson.Benchmarks -- bench --filter '*PrimitiveListBenchmarks*'`.
 
 ## Compatibility with fastBinaryJSON

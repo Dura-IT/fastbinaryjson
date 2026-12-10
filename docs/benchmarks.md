@@ -79,12 +79,13 @@ benchmark below does measure it.
 | Deserialize | NestedOrder     | upstream-utf8  |  10,150.8 ns |      97.52 ns |      81.44 ns |   5.0354 |   0.5341 |        - |   42240 B |
 ```
 
-## Lists and arrays of primitives
+## Lists, arrays and dictionaries of primitives
 
 Measured 2026-12-10 with the same job settings on the same machine, .NET 10.0.15, on the branch that became
-0.4.3 (the array reader on top of `7c9b0a4`), kept awake for the whole run. **NumericSeries** is one object with
-a `List<int>`, a `List<double>` and a `List<decimal>` of 1000 elements each; **NumericArrays** is the same data
-as `int[]`, `double[]` and `decimal[]` members. All arms use UTF-16 where they have the setting.
+0.4.4 (the dictionary writer on top of `27ba1bf`), kept awake for the whole run. **NumericSeries** is one object
+with a `List<int>`, a `List<double>` and a `List<decimal>` of 1000 elements each; **NumericArrays** is the same
+data as `int[]`, `double[]` and `decimal[]` members, and **NumericMaps** as three `Dictionary<string, T>` members
+keyed `t0000` to `t0999`. All arms use UTF-16 where they have the setting.
 
 Reproduce:
 
@@ -92,45 +93,61 @@ Reproduce:
 dotnet run -c Release -f net10.0 --project benchmarks/FastBinaryJson.Benchmarks -- bench --filter '*PrimitiveListBenchmarks*'
 ```
 
-`fbj-utf16-boxing` is `fbj-utf16` with only the internal direct read of `List<T>` and `T[]` members switched
-off, so they take the boxing path every version before 0.4.2 (lists) and 0.4.3 (arrays) used. It builds its
-reader the same way the public `Bjson.ToObject` does, and the benchmark's setup fails unless that arm reads 0
-lists or arrays directly and the normal path reads all 3. Its Serialize runs the same code as `fbj-utf16` and is
-there as a control: the 15.6 against 14.0 us on NumericArrays is within that cell's error.
+`fbj-utf16-boxing` is `fbj-utf16` with only the internal direct read of `List<T>`, `T[]` and
+`Dictionary<string, T>` switched off, so they take the boxing path every version before 0.4.2 (lists), 0.4.3
+(array members) and 0.4.4 (dictionaries) used. It builds its reader the same way the public `Bjson.ToObject`
+does, and the benchmark's setup fails unless that arm reads 0 collections directly and the normal path reads
+all 3. It switches off reads only: its Serialize runs the same code as `fbj-utf16` and is there as a control.
 
-Before this run, the shared token switch (#27) was timed A-B-A-B against `719eee5` on every payload of the main
+The write side of the dictionaries changed too, which that arm cannot show. The same benchmark run earlier that
+day on the dictionary reader branch before the writer change (the code merged as `b582029`) gave NumericMaps Serialize
+53.84 us and 243.96 KB for `fbj-utf16`; the controls in both runs agree (upstream 134.30 against 133.79 us,
+System.Text.Json 103.68 against 103.17 us).
+
+The shared token switch (#27) was timed A-B-A-B against `719eee5` before 0.4.3 on every payload of the main
 benchmark and on NumericSeries, with identical allocation and no difference outside the run-to-run spread.
 
 ```
-| Method      | Payload       | Arm              | Mean      | Error     | StdDev    | Gen0    | Gen1    | Allocated |
-|------------ |-------------- |----------------- |----------:|----------:|----------:|--------:|--------:|----------:|
-| Serialize   | NumericArrays | fbj-utf16        | 15.649 us | 1.2492 us | 1.1685 us |  4.1962 |       - |  34.46 KB |
-| Deserialize | NumericArrays | fbj-utf16        |  9.264 us | 0.0800 us | 0.0668 us |  3.5095 |  0.3357 |  28.76 KB |
-| Serialize   | NumericArrays | fbj-utf16-boxing | 14.034 us | 0.6617 us | 0.6189 us |  4.1962 |       - |  34.46 KB |
-| Deserialize | NumericArrays | fbj-utf16-boxing | 39.493 us | 0.0879 us | 0.0779 us | 19.0430 |  3.1738 | 155.63 KB |
-| Serialize   | NumericArrays | msgpack          | 19.637 us | 0.4009 us | 0.3750 us |  2.5635 |       - |  21.13 KB |
-| Deserialize | NumericArrays | msgpack          | 26.139 us | 0.5300 us | 0.4699 us |  3.3569 |  0.2747 |  27.51 KB |
-| Serialize   | NumericArrays | stj              | 77.024 us | 0.4070 us | 0.3608 us |  3.9063 |       - |  32.56 KB |
-| Deserialize | NumericArrays | stj              | 87.972 us | 0.3007 us | 0.2666 us | 10.2539 |  1.2207 |  84.59 KB |
-| Serialize   | NumericArrays | upstream-utf16   | 54.599 us | 0.3155 us | 0.2635 us | 52.6123 |       - | 430.25 KB |
-| Deserialize | NumericArrays | upstream-utf16   | 44.677 us | 5.0835 us | 4.7552 us | 19.2261 |  4.7607 | 157.54 KB |
-| Serialize   | NumericSeries | fbj-utf16        | 13.631 us | 0.1631 us | 0.1446 us |  4.1199 |       - |  33.83 KB |
-| Deserialize | NumericSeries | fbj-utf16        | 13.198 us | 0.4226 us | 0.3300 us |  7.0190 |  0.7782 |  57.44 KB |
-| Serialize   | NumericSeries | fbj-utf16-boxing | 14.210 us | 0.9331 us | 0.7792 us |  4.1199 |       - |  33.83 KB |
-| Deserialize | NumericSeries | fbj-utf16-boxing | 37.740 us | 1.1792 us | 1.1031 us | 18.9209 |  3.4180 | 155.09 KB |
-| Serialize   | NumericSeries | msgpack          | 19.718 us | 0.0602 us | 0.0534 us |  2.5635 |       - |  21.13 KB |
-| Deserialize | NumericSeries | msgpack          | 27.767 us | 0.0883 us | 0.0690 us |  3.3569 |  0.2747 |   27.7 KB |
-| Serialize   | NumericSeries | stj              | 78.351 us | 1.5490 us | 1.4490 us |  3.9063 |       - |  32.56 KB |
-| Deserialize | NumericSeries | stj              | 87.608 us | 0.3226 us | 0.3018 us |  6.9580 |  0.6104 |  57.27 KB |
-| Serialize   | NumericSeries | upstream-utf16   | 60.844 us | 0.7392 us | 0.6173 us | 52.3682 | 10.7422 | 428.86 KB |
-| Deserialize | NumericSeries | upstream-utf16   | 46.476 us | 0.4026 us | 0.3766 us | 19.1650 |  5.8594 | 156.92 KB |
+| Method      | Payload       | Arm              | Mean       | Error     | StdDev    | Gen0    | Gen1    | Gen2    | Allocated |
+|------------ |-------------- |----------------- |-----------:|----------:|----------:|--------:|--------:|--------:|----------:|
+| Serialize   | NumericArrays | fbj-utf16        |  14.753 us | 1.4765 us | 1.3812 us |  4.1809 |       - |       - |  34.46 KB |
+| Deserialize | NumericArrays | fbj-utf16        |   9.967 us | 0.4630 us | 0.4104 us |  3.5095 |  0.3357 |       - |  28.76 KB |
+| Serialize   | NumericArrays | fbj-utf16-boxing |  13.616 us | 0.3174 us | 0.2650 us |  4.1962 |       - |       - |  34.46 KB |
+| Deserialize | NumericArrays | fbj-utf16-boxing |  40.150 us | 0.3286 us | 0.2913 us | 19.0430 |  3.1738 |       - | 155.63 KB |
+| Serialize   | NumericArrays | msgpack          |  19.937 us | 0.2178 us | 0.1930 us |  2.5635 |       - |       - |  21.13 KB |
+| Deserialize | NumericArrays | msgpack          |  26.860 us | 0.1529 us | 0.1430 us |  3.3569 |  0.2747 |       - |  27.51 KB |
+| Serialize   | NumericArrays | stj              |  78.105 us | 0.6471 us | 0.5404 us |  3.9063 |       - |       - |  32.56 KB |
+| Deserialize | NumericArrays | stj              |  89.556 us | 0.3210 us | 0.2506 us | 10.2539 |  1.2207 |       - |  84.59 KB |
+| Serialize   | NumericArrays | upstream-utf16   |  54.727 us | 0.2351 us | 0.2084 us | 52.6123 |       - |       - | 430.25 KB |
+| Deserialize | NumericArrays | upstream-utf16   |  40.697 us | 0.4124 us | 0.3444 us | 19.2261 |  4.7607 |       - | 157.54 KB |
+| Serialize   | NumericMaps   | fbj-utf16        |  27.044 us | 3.5283 us | 3.3004 us |  8.7280 |       - |       - |  71.91 KB |
+| Deserialize | NumericMaps   | fbj-utf16        |  64.200 us | 0.1161 us | 0.0907 us | 39.9170 | 13.3057 |       - | 328.72 KB |
+| Serialize   | NumericMaps   | fbj-utf16-boxing |  28.016 us | 1.2222 us | 1.0834 us |  8.7585 |       - |       - |  71.91 KB |
+| Deserialize | NumericMaps   | fbj-utf16-boxing | 139.129 us | 6.5092 us | 6.0887 us | 70.3125 | 23.4375 |       - | 576.39 KB |
+| Serialize   | NumericMaps   | msgpack          |  44.533 us | 0.4849 us | 0.4299 us |  4.6997 |       - |       - |   38.7 KB |
+| Deserialize | NumericMaps   | msgpack          |  80.815 us | 2.4954 us | 2.0838 us | 23.5596 |  7.8125 |       - | 193.56 KB |
+| Serialize   | NumericMaps   | stj              | 103.167 us | 0.7260 us | 0.6436 us |  6.7139 |       - |       - |     56 KB |
+| Deserialize | NumericMaps   | stj              | 170.110 us | 2.3686 us | 2.0997 us | 51.5137 | 19.0430 |       - | 422.37 KB |
+| Serialize   | NumericMaps   | upstream-utf16   | 133.790 us | 0.4895 us | 0.4339 us | 83.2520 | 41.5039 | 41.5039 |  806.1 KB |
+| Deserialize | NumericMaps   | upstream-utf16   | 140.765 us | 2.2201 us | 1.9680 us | 82.0313 | 40.7715 |       - | 672.05 KB |
+| Serialize   | NumericSeries | fbj-utf16        |  15.024 us | 1.4470 us | 1.2827 us |  4.1199 |       - |       - |  33.83 KB |
+| Deserialize | NumericSeries | fbj-utf16        |  14.205 us | 0.3004 us | 0.2810 us |  7.0190 |  0.7782 |       - |  57.44 KB |
+| Serialize   | NumericSeries | fbj-utf16-boxing |  14.288 us | 0.6698 us | 0.6266 us |  4.1199 |       - |       - |  33.83 KB |
+| Deserialize | NumericSeries | fbj-utf16-boxing |  38.296 us | 0.2977 us | 0.2639 us | 18.9209 |  3.4180 |       - | 155.09 KB |
+| Serialize   | NumericSeries | msgpack          |  20.136 us | 0.0998 us | 0.0885 us |  2.5635 |       - |       - |  21.13 KB |
+| Deserialize | NumericSeries | msgpack          |  28.641 us | 1.8815 us | 1.6679 us |  3.3569 |  0.2747 |       - |   27.7 KB |
+| Serialize   | NumericSeries | stj              |  79.114 us | 0.4226 us | 0.3529 us |  3.9063 |       - |       - |  32.56 KB |
+| Deserialize | NumericSeries | stj              |  90.065 us | 0.1910 us | 0.1693 us |  6.9580 |  0.6104 |       - |  57.27 KB |
+| Serialize   | NumericSeries | upstream-utf16   |  62.261 us | 0.1366 us | 0.1211 us | 52.3682 | 10.7422 |       - | 428.86 KB |
+| Deserialize | NumericSeries | upstream-utf16   |  47.475 us | 0.6728 us | 0.6293 us | 19.1650 |  5.8594 |       - | 156.92 KB |
 ```
 
 Encoded size, lists: this package and upstream 34,416 bytes (UTF-8 34,234), System.Text.Json 33,002,
 MessagePack 21,602. Arrays: this package and upstream 35,061 bytes (UTF-8 34,879), System.Text.Json 33,002,
-MessagePack 21,602. On arrays this package
-now allocates about as little as MessagePack on the read side (28.8 against 27.5 KB) and reads them 2.8 times
-faster.
+MessagePack 21,602. Dictionaries: this package and upstream 73,412 bytes (UTF-8 58,232), System.Text.Json
+57,002, MessagePack 39,602. On arrays this package allocates about as little as MessagePack on the read side
+(28.8 against 27.5 KB) and reads them 2.7 times faster; on dictionaries it reads 1.3 times faster than
+MessagePack and 2.6 times faster than System.Text.Json.
 
 ## Notes
 
