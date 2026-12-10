@@ -10,6 +10,8 @@ indent_size = 4
 
 [*.cs]
 max_line_length = 160
+# House style is new TypeName(...), so never suggest a collection expression ([]) instead (IDE0028, IDE0300-IDE0305).
+dotnet_style_prefer_collection_expression = never
 
 [*.{csproj,props,targets,slnx,nuspec,xml}]
 indent_size = 2
