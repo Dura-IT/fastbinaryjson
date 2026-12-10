@@ -74,7 +74,50 @@ namespace FastBinaryJson.UnitTests.RoundTrip
             };
             yield return new[] { new DateTime(2026, 10, 12, 9, 30, 0, DateTimeKind.Utc), new DateTime(2026, 10, 12, 9, 30, 0, DateTimeKind.Local) };
 
+            yield return new Dictionary<string, int>
+            {
+                ["min"] = int.MinValue,
+                ["zero"] = 0,
+                ["max"] = int.MaxValue,
+            };
+            yield return new Dictionary<string, uint> { ["max"] = uint.MaxValue };
+            yield return new Dictionary<string, long> { ["min"] = long.MinValue, ["max"] = long.MaxValue };
+            yield return new Dictionary<string, ulong> { ["max"] = ulong.MaxValue };
+            yield return new Dictionary<string, short> { ["min"] = short.MinValue };
+            yield return new Dictionary<string, ushort> { ["max"] = ushort.MaxValue };
+            yield return new Dictionary<string, byte> { ["max"] = byte.MaxValue };
+            yield return new Dictionary<string, sbyte> { ["min"] = sbyte.MinValue };
+            yield return new Dictionary<string, bool> { ["yes"] = true, ["no"] = false };
+            yield return new Dictionary<string, char> { ["a"] = 'a', ["nul"] = '\0' };
+            yield return new Dictionary<string, float> { ["nan"] = float.NaN, ["-0"] = -0f };
+            yield return new Dictionary<string, double> { ["tenth"] = 0.1d, ["-inf"] = double.NegativeInfinity };
+            yield return new Dictionary<string, decimal> { ["max"] = decimal.MaxValue, ["scaled"] = 100.00m };
+            yield return new Dictionary<string, Guid> { ["empty"] = Guid.Empty, ["one"] = new Guid("0f8fad5b-d9cb-469f-a165-70867728950e") };
+            yield return new Dictionary<string, TimeSpan> { ["max"] = TimeSpan.MaxValue };
+            yield return new Dictionary<string, DateTime>
+            {
+                ["utc"] = new DateTime(2026, 10, 12, 9, 30, 0, DateTimeKind.Utc),
+                ["local"] = new DateTime(2026, 10, 12, 9, 30, 0, DateTimeKind.Local),
+            };
+            yield return new Dictionary<string, int> { [new string('k', 300)] = 1, ["é"] = 2 };
+
             // The ones the primitive path must leave alone, written the same either way.
+            yield return new Dictionary<string, int>();
+            yield return new Dictionary<string, int?>
+            {
+                ["a"] = 1,
+                ["null"] = null,
+                ["c"] = 3,
+            };
+            yield return new Dictionary<string, object?>
+            {
+                ["a"] = 1,
+                ["b"] = 2L,
+                ["c"] = null,
+            };
+            yield return new Dictionary<string, Color> { ["g"] = Color.Green };
+            yield return new Dictionary<string, DateTimeOffset> { ["then"] = new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.FromHours(1)) };
+            yield return new SortedDictionary<string, int> { ["b"] = 2, ["a"] = 1 };
             yield return new List<int>();
             yield return Array.Empty<int>();
             yield return new List<int?> { 1, null, 3 };
@@ -114,9 +157,37 @@ namespace FastBinaryJson.UnitTests.RoundTrip
                 Ints = new List<int> { 1, 2, 3 },
                 Decimals = new[] { 1.5m, 2.5m },
                 Guids = new List<Guid> { Guid.Empty },
+                Totals = new Dictionary<string, decimal> { ["a"] = 1.5m, ["b"] = -2m },
             };
 
             Write(holder, parameters, primitive: true).Should().Equal(Write(holder, parameters, primitive: false));
+        }
+
+        [Test]
+        public void ToBjson_DictionaryOfDecimal_RoundTrips()
+        {
+            Dictionary<string, decimal> original = new Dictionary<string, decimal>
+            {
+                ["a"] = 0m,
+                ["b"] = -1.5m,
+                ["c"] = decimal.MaxValue,
+            };
+
+            Bjson.ToObject<Dictionary<string, decimal>>(Bjson.ToBjson(original)).Should().Equal(original);
+        }
+
+        [Test]
+        public void ToBjson_DictionaryOfDecimal_DoesNotBoxEachValue()
+        {
+            Dictionary<string, decimal> decimals = new Dictionary<string, decimal>();
+            for (int i = 0; i < 1000; i++)
+                decimals.Add("k" + i, i + 0.5m);
+
+            long boxing = Allocated(decimals, primitive: false);
+            long direct = Allocated(decimals, primitive: true);
+
+            // A boxed decimal is 32 bytes, and the walk boxes a DictionaryEntry per entry besides.
+            (boxing - direct).Should().BeGreaterThan(32 * decimals.Count, "the primitive path allocated {0} bytes less than the boxing one", boxing - direct);
         }
 
         [Test]
@@ -174,6 +245,8 @@ namespace FastBinaryJson.UnitTests.RoundTrip
             public decimal[]? Decimals { get; set; }
 
             public List<Guid>? Guids { get; set; }
+
+            public Dictionary<string, decimal>? Totals { get; set; }
         }
     }
 }
