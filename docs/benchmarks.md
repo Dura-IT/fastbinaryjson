@@ -138,6 +138,13 @@ faster.
 - System.Text.Json writes no type information, so it cannot read back a polymorphic graph without extra
   configuration. This package can, which these benchmarks do not measure.
 - Timings on a shared CI runner are noisier than on an idle workstation. A .NET Framework 4.8 run is available
-  through the `benchmark-net48` workflow.
+  through the `benchmark-net48` workflow; give it a `baseline` ref (a tag or a branch) to run that ref and the
+  checked-out one interleaved, baseline, head, baseline, head, on the same runner.
+- On .NET Framework 4.8, reading primitive members is 2 to 5% slower than in 0.4.2 on FlatPrimitives and GuidDense
+  (measured 2026-12-10 with that interleaved run; NestedOrder and LargeCollection within 3% either way). 0.4.3 moved
+  the member reader onto the per-type readers shared with lists and arrays; the likely cost is the virtual call per
+  value, which the .NET Framework JIT keeps. .NET 10 shows no difference. On the same runtime an array member of
+  primitives reads 3.4 times faster than on the boxing path 0.4.2 used for it, so this was accepted rather than
+  keeping a second member reader for one target.
 - The size tables are in the README; the `sizes` command above prints them, along with the cases where this
   package's bytes differ from upstream's (for example a dictionary key of 256 encoded bytes or more).

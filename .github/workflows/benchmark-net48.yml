@@ -3,7 +3,8 @@ name: Benchmark on .NET Framework 4.8
 # Manual only. The benchmark project is multi-targeted; this runs it on net48 so the netstandard2.0 asset
 # of the library (with its System.Memory reference) is measured on the runtime it actually serves, which
 # cannot be run on the development Mac. Shared runners are noisy: read the ratios between arms in one
-# run, not the absolute numbers.
+# run, not the absolute numbers. With a baseline ref the job runs baseline, head, baseline, head on the same
+# runner, so a change is compared against the code before it without the between-runner spread.
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +12,10 @@ on:
         description: "BenchmarkDotNet --filter (default: the throughput benchmarks)"
         required: false
         default: "*ThroughputBenchmarks*"
+      baseline:
+        description: "Optional git ref to A/B against (for example v0.4.2): runs it and this ref interleaved A-B-A-B"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -24,6 +29,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # The baseline ref has to be in the clone to be checked out beside the head.
+          fetch-depth: 0
 
       - name: Setup .NET
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68  # v6.0.0
@@ -33,19 +41,51 @@ jobs:
       - name: Build
         run: dotnet build benchmarks/FastBinaryJson.Benchmarks/FastBinaryJson.Benchmarks.csproj -c Release -f net48 --nologo
 
+      - name: Build baseline
+        if: ${{ inputs.baseline != '' }}
+        env:
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          # A tag resolves as given; a branch exists in this clone only as origin/<name>.
+          $ref = "$env:BASELINE"
+          git rev-parse --verify --quiet "$ref^{commit}"
+          if ($LASTEXITCODE -ne 0) { $ref = "origin/$env:BASELINE"; git rev-parse --verify --quiet "$ref^{commit}" }
+          if ($LASTEXITCODE -ne 0) { throw "Baseline ref not found: $env:BASELINE" }
+          git worktree add --detach ../baseline "$ref"
+          if ($LASTEXITCODE -ne 0) { throw "Could not check out the baseline" }
+          dotnet build ../baseline/benchmarks/FastBinaryJson.Benchmarks/FastBinaryJson.Benchmarks.csproj -c Release -f net48 --nologo
+          if ($LASTEXITCODE -ne 0) { throw "Baseline build failed" }
+
       # The input goes through an environment variable, never straight into the script: a workflow input is
       # chosen by whoever dispatches the run, and interpolating it into a run block lets it inject commands.
       - name: Benchmark
         env:
           BENCHMARK_FILTER: ${{ inputs.filter }}
-        run: >
-          dotnet run --no-build -c Release -f net48
-          --project benchmarks/FastBinaryJson.Benchmarks/FastBinaryJson.Benchmarks.csproj
-          -- bench --filter "$env:BENCHMARK_FILTER" --artifacts artifacts/benchmarks
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          $project = 'benchmarks/FastBinaryJson.Benchmarks/FastBinaryJson.Benchmarks.csproj'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'artifacts/benchmarks'
+          if ($env:BASELINE -eq '') {
+            dotnet run --no-build -c Release -f net48 --project $project -- bench --filter "$env:BENCHMARK_FILTER" --artifacts $out
+            if ($LASTEXITCODE -ne 0) { throw "Benchmark failed" }
+          }
+          else {
+            $base = Join-Path (Split-Path $env:GITHUB_WORKSPACE) 'baseline'
+            $order = @(@('1-baseline', $base), @('2-head', $env:GITHUB_WORKSPACE), @('3-baseline', $base), @('4-head', $env:GITHUB_WORKSPACE))
+            foreach ($step in $order) {
+              Push-Location $step[1]
+              dotnet run --no-build -c Release -f net48 --project $project -- bench --filter "$env:BENCHMARK_FILTER" --artifacts (Join-Path $out $step[0])
+              $code = $LASTEXITCODE
+              Pop-Location
+              if ($code -ne 0) { throw "Benchmark $($step[0]) failed" }
+            }
+          }
 
       - name: Upload results
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
           name: benchmark-net48
-          path: artifacts/benchmarks/results/
+          path: |
+            artifacts/benchmarks/results/
+            artifacts/benchmarks/*/results/
           if-no-files-found: error

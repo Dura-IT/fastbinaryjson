@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace DuraIT.FastBinaryJson.Internal
 {
@@ -8,6 +9,7 @@ namespace DuraIT.FastBinaryJson.Internal
     /// <remarks>
     /// Implemented by empty structs so that every generic method taking one is compiled once per T, with the
     /// parse call inlined: the same code a hand-written switch case gives, without a delegate call per value.
+    /// The implementations are marked AggressiveInlining so the .NET Framework JIT inlines them as well.
     /// </remarks>
     internal interface IPrimitiveParser<out T>
     {
@@ -126,85 +128,102 @@ namespace DuraIT.FastBinaryJson.Internal
         }
 
         // An element or member token matches its type's token; bool's TRUE stands for FALSE too.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static bool IsValueToken(byte next, byte typedToken) => next == typedToken || (typedToken == Tokens.True && next == Tokens.False);
 
         private readonly struct Int32Parser : IPrimitiveParser<int>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public int Parse(BjsonParser parser, byte token) => parser.ParseInt();
         }
 
         private readonly struct Int64Parser : IPrimitiveParser<long>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public long Parse(BjsonParser parser, byte token) => parser.ParseLong();
         }
 
         private readonly struct BooleanParser : IPrimitiveParser<bool>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public bool Parse(BjsonParser parser, byte token) => token == Tokens.True;
         }
 
         private readonly struct DateTimeParser : IPrimitiveParser<DateTime>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public DateTime Parse(BjsonParser parser, byte token) => parser.ParseDateTime();
         }
 
         private readonly struct GuidParser : IPrimitiveParser<Guid>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public Guid Parse(BjsonParser parser, byte token) => parser.ParseGuid();
         }
 
         private readonly struct DoubleParser : IPrimitiveParser<double>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public double Parse(BjsonParser parser, byte token) => parser.ParseDouble();
         }
 
         private readonly struct SingleParser : IPrimitiveParser<float>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public float Parse(BjsonParser parser, byte token) => parser.ParseFloat();
         }
 
         private readonly struct DecimalParser : IPrimitiveParser<decimal>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public decimal Parse(BjsonParser parser, byte token) => parser.ParseDecimal();
         }
 
         private readonly struct Int16Parser : IPrimitiveParser<short>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public short Parse(BjsonParser parser, byte token) => parser.ParseShort();
         }
 
         private readonly struct UInt16Parser : IPrimitiveParser<ushort>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public ushort Parse(BjsonParser parser, byte token) => parser.ParseUShort();
         }
 
         private readonly struct UInt32Parser : IPrimitiveParser<uint>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public uint Parse(BjsonParser parser, byte token) => parser.ParseUint();
         }
 
         private readonly struct UInt64Parser : IPrimitiveParser<ulong>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public ulong Parse(BjsonParser parser, byte token) => parser.ParseULong();
         }
 
         private readonly struct ByteParser : IPrimitiveParser<byte>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public byte Parse(BjsonParser parser, byte token) => parser.ParseByte();
         }
 
         private readonly struct CharParser : IPrimitiveParser<char>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public char Parse(BjsonParser parser, byte token) => parser.ParseChar();
         }
 
         private readonly struct TimeSpanParser : IPrimitiveParser<TimeSpan>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public TimeSpan Parse(BjsonParser parser, byte token) => parser.ParsTimeSpan();
         }
 
         private readonly struct DateTimeOffsetParser : IPrimitiveParser<DateTimeOffset>
         {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public DateTimeOffset Parse(BjsonParser parser, byte token) => parser.ParseDateTimeOffset();
         }
     }
