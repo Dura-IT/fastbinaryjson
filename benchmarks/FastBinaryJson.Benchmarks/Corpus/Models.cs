@@ -137,6 +137,20 @@ namespace FastBinaryJson.Benchmarks.Corpus
         public List<decimal> Amounts { get; set; } = new List<decimal>();
     }
 
+    /// <summary>
+    /// The same three series as <see cref="NumericSeries"/>, held in arrays: the shape where reading
+    /// each element straight into T[], instead of boxing it first, pays off.
+    /// </summary>
+    public sealed class NumericArrays
+    {
+        public string SensorId { get; set; } = string.Empty;
+#pragma warning disable CA1819 // Array members are what this payload measures.
+        public int[] Counts { get; set; } = Array.Empty<int>();
+        public double[] Readings { get; set; } = Array.Empty<double>();
+        public decimal[] Amounts { get; set; } = Array.Empty<decimal>();
+#pragma warning restore CA1819
+    }
+
     /*
      * Polymorphic hierarchy. fastBinaryJSON handles this natively by embedding the full
      * AssemblyQualifiedName in a $type field. System.Text.Json needs the derived types

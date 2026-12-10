@@ -60,21 +60,22 @@ namespace FastBinaryJson.Benchmarks
             _parameters = new global::DuraIT.FastBinaryJson.BjsonParameters { UseUnicodeStrings = true };
         }
 
-        public string Name => "fastBinaryJSON (UTF-16, boxing list reads)";
+        public string Name => "fastBinaryJSON (UTF-16, boxing list and array reads)";
 
         public byte[] Serialize<T>(T value) => global::DuraIT.FastBinaryJson.Bjson.ToBjson(value!, _parameters);
 
         public T Deserialize<T>(byte[] bytes) => CreateReader(primitiveListReads: false).ToObject<T>(bytes)!;
 
         /// <summary>
-        /// How many lists one read of <paramref name="bytes"/> takes straight into List of T, with the
-        /// direct read on or off. Lets a benchmark prove its two arms really run different paths.
+        /// How many lists and arrays one read of <paramref name="bytes"/> takes straight into List of T
+        /// or T[], with the direct read on or off. Lets a benchmark prove its two arms really run
+        /// different paths.
         /// </summary>
-        public int CountDirectListReads<T>(byte[] bytes, bool primitiveListReads)
+        public int CountDirectReads<T>(byte[] bytes, bool primitiveListReads)
         {
             global::DuraIT.FastBinaryJson.Deserializer reader = CreateReader(primitiveListReads);
             _ = reader.ToObject<T>(bytes);
-            return reader.PrimitiveListsRead;
+            return reader.PrimitiveListsRead + reader.PrimitiveArraysRead;
         }
 
         private global::DuraIT.FastBinaryJson.Deserializer CreateReader(bool primitiveListReads)
