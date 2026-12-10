@@ -120,6 +120,11 @@ namespace FastBinaryJson.Benchmarks
                     "3 arrays of " + PayloadFactory.NumericSeriesCount + " (int, double, decimal)",
                     PayloadFactory.CreateNumericArrays()
                 ),
+                new PayloadCase<NumericMaps>(
+                    "NumericMaps",
+                    "3 dictionaries of " + PayloadFactory.NumericSeriesCount + " (int, double, decimal)",
+                    PayloadFactory.CreateNumericMaps()
+                ),
                 new PayloadCase<ShapeCatalogue>("Polymorphic", PayloadFactory.ShapeCount + " shapes, 3 derived types", PayloadFactory.CreateShapeCatalogue()),
                 new PayloadCase<CharHolder>("CharHolder", "known defect probe, not a shape", PayloadFactory.CreateCharHolder()),
                 new PayloadCase<Dictionary<string, string>>(

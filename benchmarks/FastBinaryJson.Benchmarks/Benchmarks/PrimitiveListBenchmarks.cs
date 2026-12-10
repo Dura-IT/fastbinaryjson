@@ -10,8 +10,9 @@ namespace FastBinaryJson.Benchmarks.Benchmarks
      * class so the published four-payload tables stay comparable with earlier runs.
      */
     /// <summary>
-    /// Lists and arrays of primitives as object members: this package with and without the direct
-    /// List of T (0.4.2) and T[] (0.4.3) reads, against upstream, System.Text.Json and MessagePack.
+    /// Lists, arrays and string-keyed dictionaries of primitives as object members: this package with and
+    /// without the direct List of T (0.4.2), T[] (0.4.3) and Dictionary of string and T reads, against upstream,
+    /// System.Text.Json and MessagePack.
     /// The boxing arm's Serialize is a control - it writes through the same code as fbj-utf16 and
     /// should time the same.
     /// </summary>
@@ -25,7 +26,7 @@ namespace FastBinaryJson.Benchmarks.Benchmarks
         private ISerializerArm _arm = null!;
         private byte[] _encoded = null!;
 
-        [Params("NumericSeries", "NumericArrays")]
+        [Params("NumericSeries", "NumericArrays", "NumericMaps")]
         public string Payload { get; set; } = string.Empty;
 
         [Params("fbj-utf16", "fbj-utf16-boxing", "upstream-utf16", "stj", "msgpack")]
@@ -58,19 +59,21 @@ namespace FastBinaryJson.Benchmarks.Benchmarks
 
         private void RequireDirectReads(FastBinaryJsonBoxingListsArm arm, bool primitiveListReads, int expected)
         {
-            int actual =
-                Payload == "NumericArrays"
-                    ? arm.CountDirectReads<NumericArrays>(_encoded, primitiveListReads)
-                    : arm.CountDirectReads<NumericSeries>(_encoded, primitiveListReads);
+            int actual = Payload switch
+            {
+                "NumericArrays" => arm.CountDirectReads<NumericArrays>(_encoded, primitiveListReads),
+                "NumericMaps" => arm.CountDirectReads<NumericMaps>(_encoded, primitiveListReads),
+                _ => arm.CountDirectReads<NumericSeries>(_encoded, primitiveListReads),
+            };
             if (actual != expected)
             {
                 throw new InvalidOperationException(
                     string.Concat(
-                        "PrimitiveListReads=",
+                        "DirectPrimitiveReads=",
                         primitiveListReads.ToString(CultureInfo.InvariantCulture),
                         " read ",
                         actual.ToString(CultureInfo.InvariantCulture),
-                        " lists and arrays directly, expected ",
+                        " lists, arrays and dictionaries directly, expected ",
                         expected.ToString(CultureInfo.InvariantCulture)
                     )
                 );

@@ -239,7 +239,7 @@ namespace FastBinaryJson.UnitTests.RoundTrip
 
         private static object? Read(byte[] bytes, Type type, bool primitive, out int primitiveLists)
         {
-            Deserializer deserializer = new Deserializer(new BjsonParameters()) { PrimitiveListReads = primitive };
+            Deserializer deserializer = new Deserializer(new BjsonParameters()) { DirectPrimitiveReads = primitive };
             object? read = deserializer.ToObject(bytes, type);
             primitiveLists = deserializer.PrimitiveListsRead;
             return read;

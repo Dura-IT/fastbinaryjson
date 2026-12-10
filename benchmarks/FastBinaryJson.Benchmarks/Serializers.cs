@@ -75,14 +75,14 @@ namespace FastBinaryJson.Benchmarks
         {
             global::DuraIT.FastBinaryJson.Deserializer reader = CreateReader(primitiveListReads);
             _ = reader.ToObject<T>(bytes);
-            return reader.PrimitiveListsRead + reader.PrimitiveArraysRead;
+            return reader.PrimitiveListsRead + reader.PrimitiveArraysRead + reader.PrimitiveDictionariesRead;
         }
 
         private global::DuraIT.FastBinaryJson.Deserializer CreateReader(bool primitiveListReads)
         {
             global::DuraIT.FastBinaryJson.BjsonParameters copy = _parameters.MakeCopy();
             copy.FixValues();
-            return new global::DuraIT.FastBinaryJson.Deserializer(copy) { PrimitiveListReads = primitiveListReads };
+            return new global::DuraIT.FastBinaryJson.Deserializer(copy) { DirectPrimitiveReads = primitiveListReads };
         }
     }
 

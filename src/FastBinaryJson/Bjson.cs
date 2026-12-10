@@ -742,13 +742,13 @@ namespace DuraIT.FastBinaryJson
         internal bool OneStep { get; set; } = true;
 
         /// <summary>
-        /// Read a List of T or a T[] member for a primitive T straight into a List of T or a T[] when every element
-        /// carries T's own token.
+        /// Read a List of T, a T[] or a Dictionary of string and T for a primitive T straight into that collection
+        /// when every element or value carries T's own token.
         /// </summary>
         /// <remarks>
         /// Off only in tests, to read with the boxing path as the reference.
         /// </remarks>
-        internal bool PrimitiveListReads { get; set; } = true;
+        internal bool DirectPrimitiveReads { get; set; } = true;
 
         /// <summary>
         /// How many lists TypedReader read straight into a List of T. Diagnostic only, like TypedSets - lets the
@@ -757,9 +757,14 @@ namespace DuraIT.FastBinaryJson
         internal int PrimitiveListsRead { get; set; }
 
         /// <summary>
-        /// How many T[] members TypedReader read straight into a T[]. Diagnostic only, like PrimitiveListsRead.
+        /// How many T[] members and roots TypedReader read straight into a T[]. Diagnostic only, like PrimitiveListsRead.
         /// </summary>
         internal int PrimitiveArraysRead { get; set; }
+
+        /// <summary>
+        /// How many Dictionary of string and T TypedReader read straight into one. Diagnostic only, like PrimitiveListsRead.
+        /// </summary>
+        internal int PrimitiveDictionariesRead { get; set; }
 
         /// <summary>
         /// How many objects TypedReader handed back to the two-step path. Diagnostic only - lets the
